@@ -7,6 +7,7 @@ import { useCopy } from '@/hooks/use-copy';
 import { useAppStore } from '@/store/use-app-store';
 import { useColors } from '@/theme/ThemeProvider';
 import { parseIsoDate } from '@/utils/dates';
+import { cancelExpiryReminder, syncExpiryReminder } from '@/services/notifications';
 import type { PantryItem } from '@/types/records';
 
 export function PantryScreen() {
@@ -42,7 +43,14 @@ export function PantryScreen() {
                   {t('open')}
                 </AppText>
               </Pressable>
-              <Pressable accessibilityRole="button" onPress={() => removePantryItem(item.id)} hitSlop={8}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  removePantryItem(item.id);
+                  void cancelExpiryReminder(item.id);
+                }}
+                hitSlop={8}
+              >
                 <AppText variant="label" color={colors.primary}>
                   {t('remove')}
                 </AppText>
@@ -94,12 +102,14 @@ function PantryEditor({ item, onClose }: { item: PantryItem | null; onClose: () 
       setError(t('invalidDate'));
       return;
     }
-    updatePantryItem(item.id, {
+    const patch = {
       quantity: qty,
       purchaseDate: purchase,
       expiryDate: expiry,
       reminderEnabled: reminder,
-    });
+    };
+    updatePantryItem(item.id, patch);
+    void syncExpiryReminder({ ...item, ...patch }, t('expiryReminders'));
     onClose();
   };
 
