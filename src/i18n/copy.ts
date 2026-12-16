@@ -209,6 +209,17 @@ export const en = {
   productNameLabel: 'Product name',
   submitThanks: 'Thank you — your submission was received for review.',
   backendRequired: 'Submitting needs the FoodLens backend. It is not configured on this device yet.',
+  account: 'Account',
+  accountBody: 'Optional. Sign in to sync your lists across devices. Guest mode works without an account.',
+  signedInAs: 'Signed in as',
+  authNotConfigured: 'Cloud sync is not configured on this build yet.',
+  signIn: 'Sign in',
+  signUp: 'Create account',
+  signOut: 'Sign out',
+  syncNow: 'Sync now',
+  email: 'Email',
+  password: 'Password',
+  authError: 'Sign-in failed. Check your email and password.',
 } as const;
 
 export const hi: { [Key in keyof typeof en]: string } = {
@@ -415,6 +426,17 @@ export const hi: { [Key in keyof typeof en]: string } = {
   productNameLabel: 'उत्पाद का नाम',
   submitThanks: 'धन्यवाद — आपकी सबमिशन समीक्षा के लिए मिल गई।',
   backendRequired: 'सबमिशन के लिए FoodLens बैकएंड चाहिए। इस डिवाइस पर अभी कॉन्फ़िगर नहीं है।',
+  account: 'खाता',
+  accountBody: 'वैकल्पिक। अपनी सूचियाँ डिवाइसों पर सिंक करने के लिए साइन इन करें। अतिथि मोड बिना खाते के चलता है।',
+  signedInAs: 'साइन इन:',
+  authNotConfigured: 'इस बिल्ड पर क्लाउड सिंक कॉन्फ़िगर नहीं है।',
+  signIn: 'साइन इन',
+  signUp: 'खाता बनाएँ',
+  signOut: 'साइन आउट',
+  syncNow: 'अभी सिंक करें',
+  email: 'ईमेल',
+  password: 'पासवर्ड',
+  authError: 'साइन-इन विफल। ईमेल और पासवर्ड जाँचें।',
 };
 
 export type CopyKey = keyof typeof en;

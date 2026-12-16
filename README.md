@@ -68,6 +68,19 @@ EXPO_PUBLIC_API_URL=http://192.168.1.5:5000
 
 Without `EXPO_PUBLIC_API_URL` the app queries Open Food Facts directly — everything still works.
 
+### Optional cloud sync (Supabase Auth, free tier)
+
+Add to `foodscaner/.env` (values from Supabase → Project Settings → API):
+
+```
+EXPO_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+```
+
+Then enable Email auth in Supabase → Authentication → Providers, and run
+`backend/supabase/schema.sql` so the personal tables exist. Profile → Account
+shows sign-in; guest data (history, saved, pantry, preferences) syncs on sign-in.
+
 ## Notes
 
 - Product data and images come from Open Food Facts (ODbL). Attribution is shown on product pages.

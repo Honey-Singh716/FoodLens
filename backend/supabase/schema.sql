@@ -92,10 +92,12 @@ create table if not exists scan_history (
 );
 
 create table if not exists saved_products (
+  id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  product_id uuid not null references products(id) on delete cascade,
+  product_id uuid references products(id) on delete cascade,
+  barcode text,
   saved_at timestamptz not null default now(),
-  primary key (user_id, product_id)
+  unique (user_id, barcode)
 );
 
 create table if not exists pantry_items (

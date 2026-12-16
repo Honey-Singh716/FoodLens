@@ -1,10 +1,14 @@
 import { router } from 'expo-router';
-import { Alert, Share, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Alert, Share, TextInput, View } from 'react-native';
+import type { Session } from '@supabase/supabase-js';
 
-import { AppText, Card, Icon, Notice, Screen, Segmented } from '@/components/ui/core';
+import { AppText, Button, Card, Icon, Notice, Screen, Segmented } from '@/components/ui/core';
 import { useCopy } from '@/hooks/use-copy';
 import { useAppStore } from '@/store/use-app-store';
 import { useColors } from '@/theme/ThemeProvider';
+import { supabase } from '@/services/supabase';
+import { getSession, signIn, signOut, signUp, supabaseConfigured, syncNow } from '@/services/sync';
 import type { Language, ThemePreference } from '@/types/records';
 
 export function ProfileScreen() {
@@ -71,6 +75,8 @@ export function ProfileScreen() {
         </View>
       </Card>
 
+      <AccountCard />
+
       <AppText variant="heading">{t('language')}</AppText>
       <Segmented<Language>
         value={language}
@@ -119,6 +125,99 @@ export function ProfileScreen() {
 
       <Notice>{t('phaseFoot')}</Notice>
     </Screen>
+  );
+}
+
+function AccountCard() {
+  const t = useCopy();
+  const colors = useColors();
+  const [session, setSession] = useState<Session | null>(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    void getSession().then(setSession);
+    if (!supabase) {
+      return;
+    }
+    const { data } = supabase.auth.onAuthStateChange((_event: string, next: Session | null) => setSession(next));
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const run = async (action: 'in' | 'up') => {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = action === 'in' ? await signIn(email.trim(), password) : await signUp(email.trim(), password);
+      setSession(result);
+      await syncNow();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('authError'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doSignOut = async () => {
+    await signOut();
+    setSession(null);
+  };
+
+  return (
+    <Card>
+      <View style={styles.menuRow}>
+        <Icon name="cloud-outline" color={colors.primary} />
+        <View style={styles.flex}>
+          <AppText variant="heading">{t('account')}</AppText>
+          {session ? (
+            <AppText variant="caption" tone="secondary">
+              {t('signedInAs')} {session.user.email ?? ''}
+            </AppText>
+          ) : (
+            <AppText variant="caption" tone="secondary">
+              {supabaseConfigured ? t('accountBody') : t('authNotConfigured')}
+            </AppText>
+          )}
+        </View>
+      </View>
+      {session ? (
+        <View style={{ gap: 8 }}>
+          <Button label={t('syncNow')} variant="secondary" onPress={() => void syncNow()} />
+          <Button label={t('signOut')} variant="ghost" onPress={() => void doSignOut()} />
+        </View>
+      ) : supabaseConfigured ? (
+        <View style={{ gap: 8 }}>
+          <AuthInput placeholder={t('email')} value={email} onChange={setEmail} keyboard="email-address" />
+          <AuthInput placeholder={t('password')} value={password} onChange={setPassword} secure />
+          {error ? (
+            <AppText variant="caption" color="#8A4B32">
+              {error}
+            </AppText>
+          ) : null}
+          <Button label={busy ? t('loading') : t('signIn')} onPress={() => void run('in')} />
+          <Button label={t('signUp')} variant="secondary" onPress={() => void run('up')} />
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+function AuthInput({ placeholder, value, onChange, keyboard, secure = false }: { placeholder: string; value: string; onChange: (v: string) => void; keyboard?: 'default' | 'email-address'; secure?: boolean }) {
+  const colors = useColors();
+  return (
+    <TextInput
+      value={value}
+      onChangeText={onChange}
+      placeholder={placeholder}
+      placeholderTextColor={colors.textMuted}
+      keyboardType={keyboard}
+      secureTextEntry={secure}
+      autoCapitalize="none"
+      autoCorrect={false}
+      style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, color: colors.text, paddingHorizontal: 14, fontSize: 15 }}
+    />
   );
 }
 

@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { parseIsoDate } from '@/utils/dates';
@@ -21,7 +22,7 @@ async function ensureChannel() {
   }
   await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
     name: 'Expiry reminders',
-    importance: Notifications.AndroidImportance.DEFAULT,
+    importance: AndroidImportance.DEFAULT,
   });
   channelReady = true;
 }
