@@ -1,11 +1,12 @@
 import { router } from 'expo-router';
-import { Alert, Pressable, View } from 'react-native';
+import { Alert, Pressable, StyleSheet } from 'react-native';
 
-import { AppText, Button, Card, EmptyState, StackScreen } from '@/components/ui/core';
+import { ProductRow } from '@/components/products/ProductRow';
+import { AppText, Button, Card, EmptyState, Icon, StackScreen } from '@/components/ui/core';
 import { useCopy } from '@/hooks/use-copy';
 import { useAppStore } from '@/store/use-app-store';
 import { useColors } from '@/theme/ThemeProvider';
-import { formatStamp } from '@/utils/dates';
+import { formatCompactStamp } from '@/utils/dates';
 
 export function HistoryScreen() {
   const t = useCopy();
@@ -32,21 +33,24 @@ export function HistoryScreen() {
         </Card>
       ) : (
         history.map((item) => (
-          <Card key={item.id} onPress={() => router.push({ pathname: '/product/[code]', params: { code: item.code } })}>
-            <View style={styles.row}>
-              <View style={styles.flex}>
-                <AppText variant="heading">{item.code}</AppText>
-                <AppText variant="caption" tone="secondary">
-                  {item.method === 'manual-entry' ? t('manualEntryLabel') : t('scanBarcode')} · {formatStamp(item.scannedAt)}
-                </AppText>
-              </View>
-              <Pressable accessibilityRole="button" onPress={() => removeHistory(item.id)} hitSlop={8}>
-                <AppText variant="label" color={colors.primary}>
-                  {t('remove')}
-                </AppText>
+          <ProductRow
+            key={item.id}
+            code={item.code}
+            initialMeta={{ name: item.name, brand: item.brand, imageUrl: item.imageUrl }}
+            secondaryText={`${item.method === 'manual-entry' ? t('manualEntryLabel') : t('scanBarcode')} · ${formatCompactStamp(item.scannedAt)}`}
+            onPress={() => router.push({ pathname: '/product/[code]', params: { code: item.code } })}
+            rightSlot={
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${t('remove')} ${item.name ?? item.code}`}
+                onPress={() => removeHistory(item.id)}
+                hitSlop={8}
+                style={styles.removeBtn}
+              >
+                <Icon name="trash-outline" size={18} color={colors.textMuted} />
               </Pressable>
-            </View>
-          </Card>
+            }
+          />
         ))
       )}
       {history.length > 0 ? <Button label={t('clearHistory')} variant="secondary" onPress={confirmClear} /> : null}
@@ -54,7 +58,11 @@ export function HistoryScreen() {
   );
 }
 
-const styles = {
-  row: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12 },
-  flex: { flex: 1 },
-};
+const styles = StyleSheet.create({
+  removeBtn: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

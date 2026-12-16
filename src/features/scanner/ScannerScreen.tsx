@@ -12,10 +12,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppText, Button, Icon, Notice, Sheet } from '@/components/ui/core';
+import { AppText, Button, Icon, Sheet } from '@/components/ui/core';
+import { ScalePressable } from '@/components/ui/ScalePressable';
 import { useCopy } from '@/hooks/use-copy';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useAppStore } from '@/store/use-app-store';
+import { useColors } from '@/theme/ThemeProvider';
 import { normalizeBarcode } from '@/utils/barcode';
 import { lightTap, successTap } from '@/utils/haptics';
 
@@ -24,6 +26,7 @@ const RESCAN_COOLDOWN_MS = 2500;
 
 export function ScannerScreen() {
   const t = useCopy();
+  const colors = useColors();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ intent?: string }>();
   const reduced = useReducedMotion();
@@ -32,13 +35,28 @@ export function ScannerScreen() {
   const recordScan = useAppStore((state) => state.recordScan);
 
   const [permission, requestPermission] = useCameraPermissions();
-  const [entryOpen, setEntryOpen] = useState(false);
+  const [entryOpen, setEntryOpen] = useState(params.intent === 'manual');
+  const [prevIntent, setPrevIntent] = useState(params.intent);
   const [photoOpen, setPhotoOpen] = useState(false);
   const [barcode, setBarcode] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [locked, setLocked] = useState(false);
+  const [detectedCode, setDetectedCode] = useState<string | null>(null);
   const lastScan = useRef<{ code: string; at: number } | null>(null);
   const scan = useSharedValue(0);
+
+  if (params.intent !== prevIntent) {
+    setPrevIntent(params.intent);
+    if (params.intent === 'manual') {
+      setEntryOpen(true);
+    }
+  }
+
+  useEffect(() => {
+    if (params.intent === 'manual') {
+      router.setParams({ intent: undefined });
+    }
+  }, [params.intent]);
 
   useEffect(() => {
     if (reduced) {
@@ -48,7 +66,7 @@ export function ScannerScreen() {
   }, [reduced, scan]);
 
   const lineStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: scan.value * 168 }],
+    transform: [{ translateY: scan.value * 182 }],
   }));
 
   const openProduct = (code: string, method: 'barcode' | 'manual-entry') => {
@@ -56,10 +74,14 @@ export function ScannerScreen() {
       return;
     }
     setLocked(true);
+    setDetectedCode(code);
     void successTap();
     recordScan(code, method);
     router.push({ pathname: '/product/[code]', params: { code } });
-    setTimeout(() => setLocked(false), RESCAN_COOLDOWN_MS);
+    setTimeout(() => {
+      setLocked(false);
+      setDetectedCode(null);
+    }, RESCAN_COOLDOWN_MS);
   };
 
   const onBarcodeScanned = ({ data }: { data: string }) => {
@@ -111,7 +133,7 @@ export function ScannerScreen() {
   const cameraDenied = permission && !permission.granted && !permission.canAskAgain;
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + 12, paddingBottom: 16 }]}>
+    <View style={[styles.screen, { paddingTop: insets.top + 8, paddingBottom: 18 }]}>
       {permission?.granted ? (
         <CameraView
           style={StyleSheet.absoluteFill}
@@ -121,55 +143,93 @@ export function ScannerScreen() {
           onBarcodeScanned={locked ? undefined : onBarcodeScanned}
         />
       ) : (
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#0E1A14' }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: '#101A14' }]} />
       )}
 
       <View style={styles.topBar}>
-        <Pressable
+        <ScalePressable
           accessibilityRole="button"
           accessibilityLabel={t('back')}
           onPress={() => router.back()}
           style={styles.iconButton}
         >
-          <Icon name="arrow-back" color="#F7F8F2" />
-        </Pressable>
-        <View style={styles.topActions}>
-          {permission?.granted ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('torch')}
-              onPress={() => setTorchPreferred(!torchPreferred)}
-              style={styles.iconButton}
-            >
-              <Icon name={torchPreferred ? 'flashlight' : 'flashlight-outline'} color="#F7F8F2" />
-            </Pressable>
-          ) : null}
-        </View>
-      </View>
+          <Icon name="arrow-back" size={22} color="#F1F5EE" />
+        </ScalePressable>
 
-      {!permission ? null : !permission.granted ? (
-        <View style={styles.permissionCard}>
-          <AppText variant="heading" color="#F7F8F2">
-            {t('cameraPermission')}
-          </AppText>
-          <AppText variant="caption" color="#C5D1C8">
-            {cameraDenied ? t('cameraDeniedBody') : t('cameraPermissionBody')}
-          </AppText>
-          {cameraDenied ? (
-            <Button label={t('openSettings')} onPress={() => void Linking.openSettings()} />
-          ) : (
-            <Button label={t('cameraPermission')} onPress={() => void requestPermission()} />
-          )}
-          <Button label={t('manualEntry')} variant="secondary" onPress={() => setEntryOpen(true)} />
-        </View>
-      ) : (
-        <>
-          <AppText variant="label" color="#C8E8A5" style={styles.kicker}>
+        <View style={styles.titlePill}>
+          <AppText variant="label" color="#F1F5EE">
             {t('scannerKicker')}
           </AppText>
-          <AppText variant="title" color="#F7F8F2" style={styles.title}>
-            {t('scannerTitle')}
-          </AppText>
+        </View>
+
+        {permission?.granted ? (
+          <ScalePressable
+            accessibilityRole="button"
+            accessibilityLabel={t('torch')}
+            accessibilityState={{ selected: torchPreferred }}
+            onPress={() => {
+              void lightTap();
+              setTorchPreferred(!torchPreferred);
+            }}
+            style={[
+              styles.iconButton,
+              torchPreferred && styles.iconButtonActive,
+            ]}
+          >
+            <Icon
+              name={torchPreferred ? 'flashlight' : 'flashlight-outline'}
+              size={22}
+              color={torchPreferred ? '#142D22' : '#F1F5EE'}
+            />
+          </ScalePressable>
+        ) : (
+          <View style={styles.topSpacer} />
+        )}
+      </View>
+
+      {!permission ? (
+        <View style={styles.flex} />
+      ) : !permission.granted ? (
+        <View style={styles.centerStage}>
+          <View style={styles.permissionCard}>
+            <View style={styles.permIcon}>
+              <Icon name="camera-outline" size={24} color="#C8E8A5" />
+            </View>
+            <AppText variant="heading" color="#F1F5EE" style={styles.centerText}>
+              {t('cameraPermission')}
+            </AppText>
+            <AppText variant="caption" color="#A9B8AD" style={styles.centerText}>
+              {cameraDenied ? t('cameraDeniedBody') : t('cameraPermissionBody')}
+            </AppText>
+            <View style={styles.permActions}>
+              {cameraDenied ? (
+                <Button label={t('openSettings')} onPress={() => void Linking.openSettings()} />
+              ) : (
+                <Button label={t('allowCamera')} onPress={() => void requestPermission()} />
+              )}
+              <ScalePressable
+                accessibilityRole="button"
+                onPress={() => setEntryOpen(true)}
+                style={styles.darkSecondaryButton}
+              >
+                <Icon name="keypad-outline" size={18} color="#C8E8A5" />
+                <AppText variant="label" color="#F1F5EE">
+                  {t('manualEntry')}
+                </AppText>
+              </ScalePressable>
+            </View>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.cameraStage}>
+          <View style={styles.headerBlock}>
+            <AppText variant="title" color="#F1F5EE" style={styles.centerText}>
+              {t('scannerTitle')}
+            </AppText>
+            <AppText variant="caption" color="#C8D6CC" style={styles.centerText}>
+              {t('scannerFrameHint')}
+            </AppText>
+          </View>
 
           <View style={styles.frame}>
             <Corner style={styles.topLeft} />
@@ -177,37 +237,84 @@ export function ScannerScreen() {
             <Corner style={styles.bottomLeft} />
             <Corner style={styles.bottomRight} />
             {reduced ? null : <Animated.View style={[styles.line, lineStyle]} />}
+            {detectedCode ? (
+              <View style={styles.detectedBadge}>
+                <Icon name="checkmark-circle" size={18} color="#142D22" />
+                <AppText variant="label" color="#142D22">
+                  {t('scanSuccess')}
+                </AppText>
+              </View>
+            ) : null}
           </View>
 
-          <AppText variant="caption" color="#C5D1C8" style={styles.instructions}>
-            {t('instructions')}
-          </AppText>
-          {params.intent === 'label' ? <Notice>{t('labelIntent')}</Notice> : null}
+          <View style={styles.bottomBlock}>
+            {params.intent === 'label' ? (
+              <View style={styles.darkNotice}>
+                <Icon name="document-text-outline" size={18} color="#C8E8A5" />
+                <AppText variant="caption" color="#F1F5EE" style={styles.flex}>
+                  {t('labelIntent')}
+                </AppText>
+              </View>
+            ) : (
+              <AppText variant="caption" color="#A9B8AD" style={styles.centerText}>
+                {t('instructions')}
+              </AppText>
+            )}
 
-          <View style={styles.controls}>
-            <Control icon="keypad-outline" label={t('manualEntry')} onPress={() => setEntryOpen(true)} />
-            <Control icon="image-outline" label={t('photo')} onPress={() => setPhotoOpen(true)} />
+            <View style={styles.controls}>
+              <Control icon="keypad-outline" label={t('manualEntry')} onPress={() => setEntryOpen(true)} />
+              <Control icon="image-outline" label={t('choosePhoto')} onPress={() => setPhotoOpen(true)} />
+            </View>
           </View>
-        </>
+        </View>
       )}
 
       <Sheet visible={entryOpen} title={t('manualEntry')} onClose={() => setEntryOpen(false)}>
-        <AppText tone="secondary">{t('barcodeHelp')}</AppText>
-        <TextInput
-          value={barcode}
-          onChangeText={(value) => {
-            setBarcode(value);
-            setError(null);
-          }}
-          keyboardType="number-pad"
-          autoCorrect={false}
-          accessibilityLabel={t('barcodeLabel')}
-          placeholder={t('barcodeLabel')}
-          placeholderTextColor="#748078"
-          style={styles.input}
-        />
+        <AppText variant="caption" tone="secondary">
+          {t('barcodeHelp')}
+        </AppText>
+        <View
+          style={[
+            styles.inputRow,
+            {
+              borderColor: error ? colors.destructive : colors.border,
+              backgroundColor: colors.background,
+            },
+          ]}
+        >
+          <TextInput
+            value={barcode}
+            onChangeText={(value) => {
+              setBarcode(value);
+              setError(null);
+            }}
+            keyboardType="number-pad"
+            returnKeyType="done"
+            onSubmitEditing={submit}
+            autoFocus={entryOpen}
+            autoCorrect={false}
+            accessibilityLabel={t('barcodeLabel')}
+            placeholder={t('barcodeLabel')}
+            placeholderTextColor={colors.textMuted}
+            style={[styles.input, { color: colors.text }]}
+          />
+          {barcode.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('clearSearch')}
+              onPress={() => {
+                setBarcode('');
+                setError(null);
+              }}
+              hitSlop={6}
+              style={styles.clearBtn}
+            >
+              <Icon name="close-circle" size={18} color={colors.textMuted} />
+            </Pressable>
+          ) : null}
+        </View>
         {error ? (
-          <AppText variant="caption" color="#6E4B32">
+          <AppText variant="caption" color={colors.destructive}>
             {error}
           </AppText>
         ) : null}
@@ -215,22 +322,38 @@ export function ScannerScreen() {
       </Sheet>
 
       <Sheet visible={photoOpen} title={t('photoTitle')} onClose={() => setPhotoOpen(false)}>
-        <AppText tone="secondary">{t('photoBody')}</AppText>
-        <Button label={t('photoPick')} onPress={() => void pickBarcodeImage()} />
+        <AppText variant="caption" tone="secondary">
+          {t('photoBody')}
+        </AppText>
+        <Button label={t('photoPick')} icon="image-outline" onPress={() => void pickBarcodeImage()} />
         <Button label={t('close')} variant="secondary" onPress={() => setPhotoOpen(false)} />
       </Sheet>
     </View>
   );
 }
 
-function Control({ icon, label, onPress }: { icon: ComponentProps<typeof Icon>['name']; label: string; onPress: () => void }) {
+function Control({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: ComponentProps<typeof Icon>['name'];
+  label: string;
+  onPress: () => void;
+}) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.control}>
-      <Icon name={icon} color="#F7F8F2" />
-      <AppText variant="caption" color="#F7F8F2" style={styles.controlLabel}>
+    <ScalePressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      containerStyle={styles.flex}
+      style={styles.control}
+    >
+      <Icon name={icon} size={20} color="#C8E8A5" />
+      <AppText variant="label" color="#F1F5EE" numberOfLines={1}>
         {label}
       </AppText>
-    </Pressable>
+    </ScalePressable>
   );
 }
 
@@ -239,36 +362,103 @@ function Corner({ style }: { style: object }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0E1A14', paddingHorizontal: 20, gap: 12 },
-  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  topActions: { flexDirection: 'row', gap: 8 },
+  screen: {
+    flex: 1,
+    backgroundColor: '#101A14',
+    paddingHorizontal: 20,
+    gap: 12,
+  },
+  topBar: {
+    height: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
   iconButton: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     borderRadius: 14,
-    backgroundColor: 'rgba(20,40,30,0.55)',
+    backgroundColor: 'rgba(16, 26, 20, 0.65)',
+    borderWidth: 1,
+    borderColor: 'rgba(241, 245, 238, 0.14)',
     alignItems: 'center',
     justifyContent: 'center',
   },
+  iconButtonActive: {
+    backgroundColor: '#C8E8A5',
+    borderColor: '#C8E8A5',
+  },
+  titlePill: {
+    height: 34,
+    paddingHorizontal: 14,
+    borderRadius: 17,
+    backgroundColor: 'rgba(16, 26, 20, 0.65)',
+    borderWidth: 1,
+    borderColor: 'rgba(241, 245, 238, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topSpacer: {
+    width: 48,
+  },
+  centerStage: {
+    flex: 1,
+    justifyContent: 'center',
+  },
   permissionCard: {
-    marginTop: 24,
-    borderRadius: 24,
-    backgroundColor: '#14281E',
+    borderRadius: 16,
+    backgroundColor: '#19271F',
+    borderWidth: 1,
+    borderColor: '#34463A',
     padding: 20,
     gap: 12,
+    alignItems: 'center',
   },
-  kicker: { marginTop: 8 },
-  title: {},
+  permIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 14,
+    backgroundColor: '#23342A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  permActions: {
+    width: '100%',
+    gap: 10,
+    marginTop: 4,
+  },
+  darkSecondaryButton: {
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: '#23342A',
+    borderWidth: 1,
+    borderColor: '#34463A',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  cameraStage: {
+    flex: 1,
+    justifyContent: 'space-between',
+    paddingTop: 8,
+  },
+  headerBlock: {
+    gap: 4,
+  },
+  centerText: {
+    textAlign: 'center',
+  },
   frame: {
-    height: 230,
-    borderRadius: 28,
-    backgroundColor: 'transparent',
+    height: 236,
+    borderRadius: 20,
+    backgroundColor: 'rgba(16, 26, 20, 0.18)',
     overflow: 'hidden',
   },
   line: {
     position: 'absolute',
-    left: 28,
-    right: 28,
+    left: 24,
+    right: 24,
     top: 24,
     height: 2,
     backgroundColor: '#C8E8A5',
@@ -279,32 +469,74 @@ const styles = StyleSheet.create({
     height: 28,
     borderColor: '#C8E8A5',
   },
-  topLeft: { top: 16, left: 16, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 8 },
-  topRight: { top: 16, right: 16, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 8 },
-  bottomLeft: { bottom: 16, left: 16, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 8 },
-  bottomRight: { bottom: 16, right: 16, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 8 },
-  instructions: { textAlign: 'center' },
-  controls: { flexDirection: 'row', gap: 10 },
+  topLeft: { top: 14, left: 14, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: 8 },
+  topRight: { top: 14, right: 14, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: 8 },
+  bottomLeft: { bottom: 14, left: 14, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: 8 },
+  bottomRight: { bottom: 14, right: 14, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: 8 },
+  detectedBadge: {
+    position: 'absolute',
+    alignSelf: 'center',
+    top: '44%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#C8E8A5',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  bottomBlock: {
+    gap: 12,
+  },
+  darkNotice: {
+    borderRadius: 12,
+    backgroundColor: 'rgba(25, 39, 31, 0.9)',
+    borderWidth: 1,
+    borderColor: '#34463A',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  controls: {
+    flexDirection: 'row',
+    gap: 10,
+  },
   control: {
-    flex: 1,
-    minHeight: 72,
-    borderRadius: 18,
-    backgroundColor: '#1A2B22',
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: 'rgba(25, 39, 31, 0.92)',
+    borderWidth: 1,
+    borderColor: '#34463A',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 6,
+    gap: 8,
+    paddingHorizontal: 12,
   },
-  controlLabel: { textAlign: 'center' },
-  input: {
+  inputRow: {
     minHeight: 52,
-    borderRadius: 16,
+    borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#E1E7DD',
-    backgroundColor: '#F7F8F2',
-    color: '#182820',
-    paddingHorizontal: 14,
-    fontSize: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 14,
+    paddingRight: 6,
+  },
+  input: {
+    flex: 1,
+    minHeight: 48,
+    fontSize: 17,
     letterSpacing: 1,
+  },
+  clearBtn: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  flex: {
+    flex: 1,
   },
 });

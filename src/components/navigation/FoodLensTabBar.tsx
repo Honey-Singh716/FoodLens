@@ -1,9 +1,15 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { useEffect, useState, type ComponentProps } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, type ComponentProps } from 'react';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import Animated, {
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AppText, Icon } from '@/components/ui/core';
+import { Icon } from '@/components/ui/core';
 import { useCopy } from '@/hooks/use-copy';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useColors } from '@/theme/ThemeProvider';
@@ -67,46 +73,48 @@ export function FoodLensTabBar({ state, emitter, navigateToTab }: BottomTabBarPr
   );
 }
 
-function useFocusScale(focused: boolean) {
-  const reducedMotion = useReducedMotion();
-  const [scale] = useState(() => new Animated.Value(focused ? 1 : 0));
+function RegularTab({
+  focused,
+  onPress,
+  icon,
+  label,
+}: {
+  focused: boolean;
+  onPress: () => void;
+  icon: ComponentProps<typeof Icon>['name'];
+  label: string;
+}) {
+  const colors = useColors();
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(focused ? 1 : 0);
 
   useEffect(() => {
-    if (reducedMotion) {
-      scale.setValue(focused ? 1 : 0);
-      return;
-    }
-    Animated.spring(scale, {
-      toValue: focused ? 1 : 0,
-      useNativeDriver: true,
-      friction: 5,
-      tension: 160,
-    }).start();
-  }, [focused, reducedMotion, scale]);
+    progress.value = withTiming(focused ? 1 : 0, { duration: reduced ? 0 : 175 });
+  }, [focused, progress, reduced]);
 
-  return scale.interpolate({
-    inputRange: [0, 1],
-    outputRange: [1, 1.12],
-  });
-}
+  const labelStyle = useAnimatedStyle(() => ({
+    color: interpolateColor(progress.value, [0, 1], [colors.textMuted, colors.primary]),
+  }));
 
-function RegularTab({ focused, onPress, icon, label }: { focused: boolean; onPress: () => void; icon: ComponentProps<typeof Icon>['name']; label: string }) {
-  const colors = useColors();
-  const iconScale = useFocusScale(focused);
+  const iconWrapStyle = useAnimatedStyle(() => ({
+    opacity: 0.78 + progress.value * 0.22,
+  }));
+
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: focused }}
+      android_ripple={Platform.OS === 'android' ? { color: colors.ripple, borderless: true } : undefined}
       onPress={onPress}
       style={styles.slot}
     >
-      <Animated.View style={{ transform: [{ scale: iconScale }] }}>
+      <Animated.View style={[styles.iconBox, iconWrapStyle]}>
         <Icon name={icon} size={22} color={focused ? colors.primary : colors.textMuted} />
       </Animated.View>
-      <AppText variant="label" color={focused ? colors.primary : colors.textMuted}>
+      <Animated.Text style={[styles.label, labelStyle]} numberOfLines={1} maxFontSizeMultiplier={1.2}>
         {label}
-      </AppText>
+      </Animated.Text>
     </Pressable>
   );
 }
@@ -114,23 +122,40 @@ function RegularTab({ focused, onPress, icon, label }: { focused: boolean; onPre
 function ScanTab({ focused, onPress }: { focused: boolean; onPress: () => void }) {
   const colors = useColors();
   const t = useCopy();
-  const iconScale = useFocusScale(focused);
+  const reduced = useReducedMotion();
+  const progress = useSharedValue(focused ? 1 : 0);
+
+  useEffect(() => {
+    progress.value = withTiming(focused ? 1 : 0, { duration: reduced ? 0 : 175 });
+  }, [focused, progress, reduced]);
+
+  const labelStyle = useAnimatedStyle(() => ({
+    color: interpolateColor(progress.value, [0, 1], [colors.textMuted, colors.primary]),
+  }));
+
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={t('scan')}
       accessibilityState={{ selected: focused }}
+      android_ripple={Platform.OS === 'android' ? { color: colors.ripple, borderless: true } : undefined}
       onPress={onPress}
       style={styles.slot}
     >
-      <Animated.View style={{ transform: [{ scale: iconScale }] }}>
-        <View style={[styles.scan, { backgroundColor: '#214E36', borderColor: focused ? '#C8E8A5' : '#214E36' }]}>
-          <Icon name="barcode" size={26} color="#F7F8F2" />
-        </View>
-      </Animated.View>
-      <AppText variant="label" color={focused ? colors.primary : colors.textMuted}>
+      <View
+        style={[
+          styles.scanPill,
+          {
+            backgroundColor: colors.primaryButton,
+            borderColor: focused ? colors.accent : 'transparent',
+          },
+        ]}
+      >
+        <Icon name="barcode-outline" size={22} color={colors.primaryButtonText} />
+      </View>
+      <Animated.Text style={[styles.label, labelStyle]} numberOfLines={1} maxFontSizeMultiplier={1.2}>
         {t('scan')}
-      </AppText>
+      </Animated.Text>
     </Pressable>
   );
 }
@@ -141,19 +166,29 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: 8,
   },
-  slot: { flex: 1, alignItems: 'center', gap: 4, minHeight: 56 },
-  scan: {
-    width: 56,
-    height: 56,
-    borderRadius: 20,
-    marginTop: -26,
-    borderWidth: 3,
+  slot: {
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 4,
-    shadowColor: '#142D22',
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
+    gap: 3,
+    minHeight: 56,
+  },
+  iconBox: {
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scanPill: {
+    width: 44,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  label: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontWeight: '600',
   },
 });

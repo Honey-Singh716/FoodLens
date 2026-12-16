@@ -1,4 +1,6 @@
 import type { Session } from '@supabase/supabase-js';
+import { useEffect, useState } from 'react';
+import { create } from 'zustand';
 
 import { supabase, supabaseConfigured } from '@/services/supabase';
 import { useAppStore } from '@/store/use-app-store';
@@ -9,6 +11,105 @@ export type AuthState = {
   session: Session | null;
   loading: boolean;
 };
+
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline' | 'error';
+
+export type SyncResult =
+  | { ok: true; syncedAt: string }
+  | { ok: false; reason: 'unauthenticated' | 'offline' | 'error' };
+
+type SyncStore = {
+  status: SyncStatus;
+  lastSyncedAt: string | null;
+  reset: () => void;
+};
+
+export const useSyncStore = create<SyncStore>((set) => ({
+  status: 'idle',
+  lastSyncedAt: null,
+  reset: () => set({ status: 'idle', lastSyncedAt: null }),
+}));
+
+export function getUserDisplayName(session: Session | null): string | null {
+  if (!session?.user) {
+    return null;
+  }
+  const meta = session.user.user_metadata as Record<string, unknown> | undefined;
+  const fullName = typeof meta?.full_name === 'string' ? meta.full_name.trim() : '';
+  if (fullName) {
+    return fullName;
+  }
+  const name = typeof meta?.name === 'string' ? meta.name.trim() : '';
+  if (name) {
+    return name;
+  }
+  return null;
+}
+
+export function getUserInitials(session: Session | null): string {
+  if (!session?.user) {
+    return '';
+  }
+  const displayName = getUserDisplayName(session);
+  if (displayName) {
+    const parts = displayName.split(/\s+/).filter(Boolean);
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return displayName.slice(0, 2).toUpperCase();
+  }
+  const email = session.user.email?.trim() ?? '';
+  if (email) {
+    const local = email.split('@')[0] ?? '';
+    const segments = local.split(/[._-]+/).filter(Boolean);
+    if (segments.length >= 2) {
+      return `${segments[0][0]}${segments[1][0]}`.toUpperCase();
+    }
+    return local.slice(0, 2).toUpperCase();
+  }
+  return '';
+}
+
+export function useAuthSession() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    void getSession()
+      .then((next) => {
+        if (alive) {
+          setSession(next);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (alive) {
+          setLoading(false);
+        }
+      });
+    if (!supabase) {
+      return () => {
+        alive = false;
+      };
+    }
+    const { data } = supabase.auth.onAuthStateChange((_event: string, next: Session | null) => {
+      if (alive) {
+        setSession(next);
+        setLoading(false);
+        if (!next) {
+          useSyncStore.getState().reset();
+        }
+      }
+    });
+    return () => {
+      alive = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  return { session, setSession, loading };
+}
 
 export async function getSession(): Promise<Session | null> {
   if (!supabase) {
@@ -45,6 +146,23 @@ export async function signOut() {
     return;
   }
   await supabase.auth.signOut();
+  useSyncStore.getState().reset();
+}
+
+function isNetworkFailure(error: unknown): boolean {
+  const message =
+    error instanceof Error
+      ? error.message.toLowerCase()
+      : typeof error === 'object' && error !== null && 'message' in error
+        ? String((error as { message: unknown }).message).toLowerCase()
+        : '';
+  return (
+    message.includes('network') ||
+    message.includes('fetch') ||
+    message.includes('failed to fetch') ||
+    message.includes('timeout') ||
+    message.includes('offline')
+  );
 }
 
 function snapshotOf(state: ReturnType<typeof useAppStore.getState>): PersonalSnapshot {
@@ -55,48 +173,76 @@ function snapshotOf(state: ReturnType<typeof useAppStore.getState>): PersonalSna
     pantry: state.pantry,
     prices: state.prices,
     compare: state.compare,
+    recentSearches: state.recentSearches,
     language: state.language,
     themePreference: state.themePreference,
   };
 }
 
-/** Push guest data to the user's cloud rows. Best-effort; never throws. */
-export async function pushSnapshot(userId: string) {
+/** Push guest/local data to the user's cloud rows. Returns success or failure reason. */
+export async function pushSnapshot(userId: string): Promise<{ ok: true } | { ok: false; reason: 'offline' | 'error' }> {
   if (!supabase) {
-    return;
+    return { ok: false, reason: 'error' };
   }
   const snap = snapshotOf(useAppStore.getState());
   try {
-    await supabase.from('scan_history').upsert(
-      snap.history.map((item) => ({
+    const tasks: PromiseLike<{ error: unknown }>[] = [];
+    if (snap.history.length > 0) {
+      tasks.push(
+        supabase.from('scan_history').upsert(
+          snap.history.map((item) => ({
+            user_id: userId,
+            barcode: item.code,
+            scanned_at: item.scannedAt,
+          })),
+          { onConflict: 'user_id,barcode,scanned_at', ignoreDuplicates: false },
+        ),
+      );
+    }
+    if (snap.saved.length > 0) {
+      tasks.push(
+        supabase.from('saved_products').upsert(
+          snap.saved.map((item) => ({ user_id: userId, barcode: item.code, saved_at: item.savedAt })),
+          { onConflict: 'user_id,barcode', ignoreDuplicates: true },
+        ),
+      );
+    }
+    if (snap.pantry.length > 0) {
+      tasks.push(
+        supabase.from('pantry_items').upsert(
+          snap.pantry.map((item) => ({
+            id: item.id,
+            user_id: userId,
+            barcode: item.code,
+            quantity: item.quantity,
+            purchase_date: item.purchaseDate,
+            expiry_date: item.expiryDate,
+            reminder_enabled: item.reminderEnabled,
+          })),
+        ),
+      );
+    }
+    tasks.push(
+      supabase.from('user_preferences').upsert({
         user_id: userId,
-        barcode: item.code,
-        scanned_at: item.scannedAt,
-      })),
-      { onConflict: 'user_id,barcode,scanned_at', ignoreDuplicates: false },
+        preferences: {
+          language: snap.language,
+          themePreference: snap.themePreference,
+          prices: snap.prices,
+          compare: snap.compare,
+        },
+        updated_at: new Date().toISOString(),
+      }),
     );
-    await supabase.from('saved_products').upsert(
-      snap.saved.map((item) => ({ user_id: userId, barcode: item.code, saved_at: item.savedAt })),
-      { onConflict: 'user_id,barcode', ignoreDuplicates: true },
-    );
-    await supabase.from('pantry_items').upsert(
-      snap.pantry.map((item) => ({
-        id: item.id,
-        user_id: userId,
-        barcode: item.code,
-        quantity: item.quantity,
-        purchase_date: item.purchaseDate,
-        expiry_date: item.expiryDate,
-        reminder_enabled: item.reminderEnabled,
-      })),
-    );
-    await supabase.from('user_preferences').upsert({
-      user_id: userId,
-      preferences: { language: snap.language, themePreference: snap.themePreference, prices: snap.prices, compare: snap.compare },
-      updated_at: new Date().toISOString(),
-    });
-  } catch {
-    // Sync is best-effort — local data remains authoritative on failure.
+
+    const results = await Promise.all(tasks);
+    const failed = results.find((res) => res.error);
+    if (failed?.error) {
+      return { ok: false, reason: isNetworkFailure(failed.error) ? 'offline' : 'error' };
+    }
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, reason: isNetworkFailure(error) ? 'offline' : 'error' };
   }
 }
 
@@ -116,9 +262,9 @@ type RemoteRows = {
 };
 
 /** Merge remote rows into local store. Remote items not present locally are added. */
-export async function pullSnapshot(userId: string) {
+export async function pullSnapshot(userId: string): Promise<{ ok: true } | { ok: false; reason: 'offline' | 'error' }> {
   if (!supabase) {
-    return;
+    return { ok: false, reason: 'error' };
   }
   try {
     const [saved, history, pantry, prefs] = await Promise.all([
@@ -127,6 +273,10 @@ export async function pullSnapshot(userId: string) {
       supabase.from('pantry_items').select('id, barcode, quantity, purchase_date, expiry_date, reminder_enabled, created_at').eq('user_id', userId),
       supabase.from('user_preferences').select('preferences').eq('user_id', userId).maybeSingle(),
     ]);
+    const firstError = saved.error ?? history.error ?? pantry.error ?? prefs.error;
+    if (firstError) {
+      return { ok: false, reason: isNetworkFailure(firstError) ? 'offline' : 'error' };
+    }
     const remote: RemoteRows = {
       saved: saved.data ?? [],
       history: history.data ?? [],
@@ -177,18 +327,43 @@ export async function pullSnapshot(userId: string) {
           }
         : {}),
     });
-  } catch {
-    // Pull is best-effort.
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, reason: isNetworkFailure(error) ? 'offline' : 'error' };
   }
 }
 
-export async function syncNow() {
-  const session = await getSession();
-  if (!session?.user) {
-    return;
+let syncInFlight: Promise<SyncResult> | null = null;
+
+export function syncNow(): Promise<SyncResult> {
+  if (syncInFlight) {
+    return syncInFlight;
   }
-  await pullSnapshot(session.user.id);
-  await pushSnapshot(session.user.id);
+  syncInFlight = (async (): Promise<SyncResult> => {
+    const session = await getSession();
+    if (!session?.user) {
+      useSyncStore.setState({ status: 'idle' });
+      return { ok: false, reason: 'unauthenticated' };
+    }
+    useSyncStore.setState({ status: 'syncing' });
+    const pullRes = await pullSnapshot(session.user.id);
+    if (!pullRes.ok) {
+      useSyncStore.setState({ status: pullRes.reason });
+      return pullRes;
+    }
+    const pushRes = await pushSnapshot(session.user.id);
+    if (!pushRes.ok) {
+      useSyncStore.setState({ status: pushRes.reason });
+      return pushRes;
+    }
+    const syncedAt = new Date().toISOString();
+    useSyncStore.setState({ status: 'synced', lastSyncedAt: syncedAt });
+    return { ok: true, syncedAt };
+  })().finally(() => {
+    syncInFlight = null;
+  });
+
+  return syncInFlight;
 }
 
 export { supabaseConfigured };

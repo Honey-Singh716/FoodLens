@@ -1,12 +1,14 @@
 import { lookupViaBackend } from '@/services/products/backend';
 import { fetchOffProduct } from '@/services/products/off';
 import { isCacheFresh, readCachedProduct, writeCachedProduct } from '@/services/products/cache';
+import { seedResolvedProduct } from '@/services/products/resolver';
 import type { ProductLookup, ProductRecord } from '@/types/product';
 import { normalizeBarcode } from '@/utils/barcode';
 
 const inflight = new Map<string, Promise<ProductLookup>>();
 
 function cachedResult(cached: { product: ProductRecord; fetchedAt: string }, stale: boolean): ProductLookup {
+  seedResolvedProduct(cached.product);
   return { status: 'found', product: cached.product, fromCache: true, stale };
 }
 
@@ -18,6 +20,10 @@ async function lookup(code: string): Promise<ProductLookup> {
 
   const viaBackend = await lookupViaBackend(normalized);
   if (viaBackend) {
+    if (viaBackend.status === 'found') {
+      await writeCachedProduct(viaBackend.product);
+      seedResolvedProduct(viaBackend.product);
+    }
     return viaBackend;
   }
 
@@ -29,6 +35,7 @@ async function lookup(code: string): Promise<ProductLookup> {
   const result = await fetchOffProduct(normalized);
   if (result.status === 'found') {
     await writeCachedProduct(result.product);
+    seedResolvedProduct(result.product);
     return { status: 'found', product: result.product, fromCache: false, stale: false };
   }
   if (result.status === 'error' && cached) {

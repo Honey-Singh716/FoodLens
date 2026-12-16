@@ -5,6 +5,7 @@ import { Image } from 'expo-image';
 
 import { AnimatedEntrance } from '@/components/ui/AnimatedEntrance';
 import { AppText, Button, Card, Icon, Notice, Sheet, Skeleton, StackScreen } from '@/components/ui/core';
+import { showToast } from '@/components/ui/Toast';
 import { useCopy } from '@/hooks/use-copy';
 import { getProduct } from '@/services/products/repository';
 import { apiUrl } from '@/services/api';
@@ -108,14 +109,26 @@ export function ProductScreen() {
           saved={saved}
           onToggleSaved={() => {
             void lightTap();
-            toggleSaved(code);
+            void toggleSaved(code, {
+              name: product.name,
+              brand: product.brand,
+              imageUrl: product.imageUrl,
+            }).then((ok) => {
+              if (!ok) {
+                showToast(t('saveFailed'), 'error');
+              }
+            });
           }}
           onCompare={() => {
             addToCompare(code);
             router.navigate('/(tabs)/compare');
           }}
           onPantry={() => {
-            addPantryItem(code);
+            addPantryItem(code, {
+              name: product.name,
+              brand: product.brand,
+              imageUrl: product.imageUrl,
+            });
             router.push('/pantry');
           }}
           onShare={() => void share()}

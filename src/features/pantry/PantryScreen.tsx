@@ -2,8 +2,10 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, Switch, TextInput, View } from 'react-native';
 
-import { AppText, Button, Card, EmptyState, Sheet, StackScreen } from '@/components/ui/core';
+import { ProductRow } from '@/components/products/ProductRow';
+import { AppText, Button, Card, EmptyState, Icon, Sheet, StackScreen } from '@/components/ui/core';
 import { useCopy } from '@/hooks/use-copy';
+import { useResolvedProduct } from '@/services/products/resolver';
 import { useAppStore } from '@/store/use-app-store';
 import { useColors } from '@/theme/ThemeProvider';
 import { parseIsoDate } from '@/utils/dates';
@@ -29,34 +31,27 @@ export function PantryScreen() {
         </Card>
       ) : (
         pantry.map((item) => (
-          <Card key={item.id} onPress={() => setEditing(item)}>
-            <View style={styles.row}>
-              <View style={styles.flex}>
-                <AppText variant="heading">{item.code}</AppText>
-                <AppText variant="caption" tone="secondary">
-                  {t('itemQuantity')}: {item.quantity}
-                  {item.expiryDate ? ` · ${t('expiryDate')}: ${item.expiryDate}` : ''}
-                </AppText>
-              </View>
-              <Pressable accessibilityRole="button" onPress={() => setEditing(item)} hitSlop={8}>
-                <AppText variant="label" color={colors.primary}>
-                  {t('open')}
-                </AppText>
-              </Pressable>
+          <ProductRow
+            key={item.id}
+            code={item.code}
+            initialMeta={{ name: item.name, brand: item.brand, imageUrl: item.imageUrl }}
+            secondaryText={`${t('itemQuantity')}: ${item.quantity}${item.expiryDate ? ` · ${t('expiryDate')}: ${item.expiryDate}` : ''}`}
+            onPress={() => setEditing(item)}
+            rightSlot={
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel={`${t('remove')} ${item.name ?? item.code}`}
                 onPress={() => {
                   removePantryItem(item.id);
                   void cancelExpiryReminder(item.id);
                 }}
                 hitSlop={8}
+                style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center' }}
               >
-                <AppText variant="label" color={colors.primary}>
-                  {t('remove')}
-                </AppText>
+                <Icon name="trash-outline" size={18} color={colors.textMuted} />
               </Pressable>
-            </View>
-          </Card>
+            }
+          />
         ))
       )}
       <PantryEditor item={editing} onClose={() => setEditing(null)} />
@@ -68,6 +63,7 @@ function PantryEditor({ item, onClose }: { item: PantryItem | null; onClose: () 
   const t = useCopy();
   const colors = useColors();
   const updatePantryItem = useAppStore((state) => state.updatePantryItem);
+  const resolved = useResolvedProduct(item?.code ?? '', item ? { name: item.name, brand: item.brand, imageUrl: item.imageUrl } : undefined);
   const [quantity, setQuantity] = useState('1');
   const [purchaseDate, setPurchaseDate] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
@@ -109,12 +105,12 @@ function PantryEditor({ item, onClose }: { item: PantryItem | null; onClose: () 
       reminderEnabled: reminder,
     };
     updatePantryItem(item.id, patch);
-    void syncExpiryReminder({ ...item, ...patch }, t('expiryReminders'));
+    void syncExpiryReminder({ ...item, ...patch }, resolved.name ?? t('expiryReminders'));
     onClose();
   };
 
   return (
-    <Sheet visible={item !== null} title={item?.code ?? ''} onClose={onClose}>
+    <Sheet visible={item !== null} title={item ? (resolved.name ?? t('unknownProduct')) : ''} onClose={onClose}>
       <Field label={t('itemQuantity')} value={quantity} onChange={setQuantity} keyboard="decimal-pad" />
       <Field label={t('purchaseDate')} value={purchaseDate} onChange={setPurchaseDate} placeholder={t('datePlaceholder')} />
       <Field label={t('expiryDate')} value={expiryDate} onChange={setExpiryDate} placeholder={t('datePlaceholder')} />
@@ -126,7 +122,7 @@ function PantryEditor({ item, onClose }: { item: PantryItem | null; onClose: () 
         <Switch value={reminder} onValueChange={setReminder} trackColor={{ true: colors.primary }} />
       </View>
       {error ? (
-        <AppText variant="caption" color="#8A4B32">
+        <AppText variant="caption" color={colors.destructive}>
           {error}
         </AppText>
       ) : null}

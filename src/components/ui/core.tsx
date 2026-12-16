@@ -15,7 +15,10 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -23,6 +26,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScalePressable } from '@/components/ui/ScalePressable';
 import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useColors } from '@/theme/ThemeProvider';
 import { lightTap } from '@/utils/haptics';
@@ -30,12 +34,14 @@ import { lightTap } from '@/utils/haptics';
 type IonName = React.ComponentProps<typeof Ionicons>['name'];
 
 const textStyles = StyleSheet.create({
-  display: { fontSize: 32, lineHeight: 38, fontWeight: '700' },
-  title: { fontSize: 22, lineHeight: 28, fontWeight: '700' },
-  heading: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
+  display: { fontSize: 30, lineHeight: 36, fontWeight: '700' },
+  title: { fontSize: 27, lineHeight: 33, fontWeight: '700', letterSpacing: -0.3 },
+  heading: { fontSize: 18.5, lineHeight: 24, fontWeight: '600' },
+  productTitle: { fontSize: 15.5, lineHeight: 21, fontWeight: '600' },
   body: { fontSize: 15, lineHeight: 22, fontWeight: '400' },
-  label: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  label: { fontSize: 13.5, lineHeight: 18, fontWeight: '600' },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: '400' },
+  navLabel: { fontSize: 11.5, lineHeight: 15, fontWeight: '600' },
 });
 
 export function AppText({
@@ -66,34 +72,57 @@ export function Button({
   onPress,
   variant = 'primary',
   icon,
+  disabled = false,
+  style,
 }: {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'secondary' | 'ghost';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'destructive';
   icon?: IonName;
+  disabled?: boolean;
+  style?: StyleProp<ViewStyle>;
 }) {
   const colors = useColors();
   const background =
-    variant === 'primary' ? colors.primary : variant === 'secondary' ? colors.sage : 'transparent';
-  const foreground = variant === 'primary' ? colors.primaryText : colors.primary;
+    variant === 'primary'
+      ? colors.primaryButton
+      : variant === 'secondary'
+        ? colors.sage
+        : variant === 'destructive'
+          ? colors.destructiveSurface
+          : colors.surface;
+  const foreground =
+    variant === 'primary'
+      ? colors.primaryButtonText
+      : variant === 'destructive'
+        ? colors.destructive
+        : variant === 'ghost'
+          ? colors.text
+          : colors.primary;
   return (
-    <Pressable
+    <ScalePressable
       accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={() => {
         void lightTap();
         onPress();
       }}
-      style={({ pressed }) => [
+      rippleColor={variant === 'primary' ? 'rgba(255,255,255,0.16)' : colors.ripple}
+      style={[
         styles.button,
-        { backgroundColor: background, opacity: pressed ? 0.86 : 1 },
+        { backgroundColor: background, opacity: disabled ? 0.55 : 1 },
         variant === 'ghost' && { borderWidth: 1, borderColor: colors.border },
+        variant === 'destructive' && { borderWidth: 1, borderColor: colors.destructive },
+        style,
       ]}
     >
-      {icon ? <Icon name={icon} size={18} color={foreground} /> : null}
+      {icon ? <Icon name={icon} size={20} color={foreground} /> : null}
       <AppText variant="label" color={foreground} style={styles.buttonLabel}>
         {label}
       </AppText>
-    </Pressable>
+    </ScalePressable>
   );
 }
 
@@ -101,14 +130,16 @@ export function Card({
   children,
   onPress,
   style,
+  accessibilityLabel,
 }: {
   children: ReactNode;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
+  accessibilityLabel?: string;
 }) {
   const colors = useColors();
   const body = (
-    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, shadowColor: colors.shadow }, style]}>
+    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }, style]}>
       {children}
     </View>
   );
@@ -116,9 +147,14 @@ export function Card({
     return body;
   }
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.92 : 1 })}>
+    <ScalePressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      onPress={onPress}
+      style={{ borderRadius: 14, overflow: 'hidden' }}
+    >
       {body}
-    </Pressable>
+    </ScalePressable>
   );
 }
 
@@ -162,10 +198,12 @@ export function Screen({
   children,
   tab = false,
   refreshControl,
+  gap = 20,
 }: {
   children: ReactNode;
   tab?: boolean;
   refreshControl?: React.ReactElement<RefreshControlProps>;
+  gap?: number;
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -174,13 +212,14 @@ export function Screen({
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={{
         paddingTop: insets.top + 8,
-        paddingBottom: tab ? 28 : insets.bottom + 32,
+        paddingBottom: tab ? 24 : insets.bottom + 32,
         paddingHorizontal: 20,
       }}
       refreshControl={refreshControl}
       keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
     >
-      <View style={styles.stack}>{children}</View>
+      <View style={{ gap }}>{children}</View>
     </ScrollView>
   );
 }
@@ -194,7 +233,7 @@ export function StackScreen({ title, children }: { title: string; children: Reac
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={title}
-          hitSlop={12}
+          hitSlop={10}
           onPress={() => router.back()}
           style={[styles.back, { backgroundColor: colors.sage }]}
         >
@@ -207,6 +246,7 @@ export function StackScreen({ title, children }: { title: string; children: Reac
       <ScrollView
         contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 32 }}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
         <View style={styles.stack}>{children}</View>
       </ScrollView>
@@ -262,28 +302,95 @@ export function Sheet({
 }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
+  const translateY = useSharedValue(280);
+  const backdropOpacity = useSharedValue(0);
+
+  useEffect(() => {
+    if (visible) {
+      if (reduced) {
+        translateY.value = 0;
+        backdropOpacity.value = 1;
+      } else {
+        translateY.value = 280;
+        backdropOpacity.value = 0;
+        translateY.value = withTiming(0, { duration: 250, easing: Easing.out(Easing.cubic) });
+        backdropOpacity.value = withTiming(1, { duration: 220 });
+      }
+    }
+  }, [backdropOpacity, reduced, translateY, visible]);
+
+  const panGesture = Gesture.Pan()
+    .onUpdate((event) => {
+      if (event.translationY > 0) {
+        translateY.set(event.translationY);
+      }
+    })
+    .onEnd((event) => {
+      if (event.translationY > 72 || event.velocityY > 550) {
+        runOnJS(onClose)();
+      } else {
+        translateY.set(withTiming(0, { duration: reduced ? 0 : 200 }));
+      }
+    });
+
+  const sheetAnimStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.value }],
+  }));
+  const backdropAnimStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.value,
+  }));
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={styles.sheetModal}>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={title} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.sheet, { backgroundColor: colors.card, paddingBottom: insets.bottom + 20 }]}>
-          <View style={[styles.handle, { backgroundColor: colors.border }]} />
-          <View style={styles.sheetHeader}>
-            <AppText variant="heading">{title}</AppText>
-            <Pressable accessibilityRole="button" hitSlop={10} onPress={onClose}>
-              <Icon name="close" size={22} />
-            </Pressable>
-          </View>
-          {children}
-        </View>
-      </KeyboardAvoidingView>
-      </View>
+    <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
+      <GestureHandlerRootView style={styles.sheetModal}>
+        <Animated.View style={[styles.backdrop, backdropAnimStyle]}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={title} />
+        </Animated.View>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+          <Animated.View
+            style={[
+              styles.sheet,
+              { backgroundColor: colors.card, borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 16) + 8 },
+              sheetAnimStyle,
+            ]}
+          >
+            <GestureDetector gesture={panGesture}>
+              <View style={styles.sheetGrabZone}>
+                <View style={[styles.handle, { backgroundColor: colors.border }]} />
+                <View style={styles.sheetHeader}>
+                  <AppText variant="heading" style={styles.flex}>
+                    {title}
+                  </AppText>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Close"
+                    hitSlop={10}
+                    onPress={onClose}
+                    style={styles.sheetClose}
+                  >
+                    <Icon name="close" size={22} color={colors.textSecondary} />
+                  </Pressable>
+                </View>
+              </View>
+            </GestureDetector>
+            {children}
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </GestureHandlerRootView>
     </Modal>
   );
 }
 
-export function Skeleton({ height = 14, width = '100%' }: { height?: number; width?: number | `${number}%` }) {
+export function Skeleton({
+  height = 14,
+  width = '100%',
+  borderRadius = 8,
+}: {
+  height?: number;
+  width?: number | `${number}%`;
+  borderRadius?: number;
+}) {
   const colors = useColors();
   const reduced = useReducedMotion();
   const opacity = useSharedValue(0.45);
@@ -298,7 +405,7 @@ export function Skeleton({ height = 14, width = '100%' }: { height?: number; wid
   const animated = useAnimatedStyle(() => ({ opacity: reduced ? 0.7 : opacity.value }));
   return (
     <Animated.View
-      style={[{ height, width, borderRadius: 8, backgroundColor: colors.sage }, animated]}
+      style={[{ height, width, borderRadius, backgroundColor: colors.sage }, animated]}
     />
   );
 }
@@ -309,8 +416,8 @@ export function useSectionOpen(initial = false) {
 
 const styles = StyleSheet.create({
   button: {
-    minHeight: 52,
-    borderRadius: 16,
+    minHeight: 50,
+    borderRadius: 14,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
@@ -319,28 +426,42 @@ const styles = StyleSheet.create({
   },
   buttonLabel: { fontSize: 15 },
   card: {
-    borderRadius: 20,
+    borderRadius: 14,
     borderWidth: 1,
-    padding: 16,
+    padding: 14,
     gap: 8,
-    elevation: 1,
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
   },
-  notice: { borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 },
-  empty: { alignItems: 'center', gap: 8, paddingVertical: 12 },
-  emptyIcon: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  notice: { borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12 },
+  empty: { alignItems: 'center', gap: 8, paddingVertical: 10 },
+  emptyIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   center: { textAlign: 'center' },
   stack: { gap: 16 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingBottom: 12 },
-  back: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 10 },
+  back: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   headerTitle: { flex: 1 },
-  segment: { flexDirection: 'row', borderRadius: 14, padding: 4, gap: 4 },
-  segmentItem: { flex: 1, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  segment: { flexDirection: 'row', borderRadius: 12, padding: 4, gap: 4 },
+  segmentItem: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   sheetModal: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(20, 45, 34, 0.35)' },
-  sheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, gap: 14 },
-  handle: { width: 42, height: 4, borderRadius: 2, alignSelf: 'center' },
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(16, 26, 20, 0.42)',
+  },
+  sheet: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderTopWidth: 1,
+    paddingHorizontal: 20,
+    paddingTop: 10,
+    gap: 12,
+    maxHeight: '88%',
+  },
+  sheetGrabZone: { gap: 12 },
+  handle: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center' },
   sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  sheetClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -10 },
+  flex: { flex: 1 },
 });

@@ -6,6 +6,7 @@ import type {
   Language,
   PantryItem,
   PersonalSnapshot,
+  ProductDisplayMeta,
   SavedEntry,
   ThemePreference,
 } from '@/types/records';
@@ -17,20 +18,25 @@ type AppState = PersonalSnapshot & {
   hydrated: boolean;
   onboardingComplete: boolean;
   torchPreferred: boolean;
+  recentSearches: string[];
   hydrate: () => Promise<void>;
   completeOnboarding: () => void;
   replayOnboarding: () => void;
   setLanguage: (language: Language) => void;
   setThemePreference: (themePreference: ThemePreference) => void;
   setTorchPreferred: (torchPreferred: boolean) => void;
-  recordManualCode: (code: string) => void;
-  recordScan: (code: string, method: HistoryEntry['method']) => void;
+  recordManualCode: (code: string, meta?: ProductDisplayMeta) => void;
+  recordScan: (code: string, method: HistoryEntry['method'], meta?: ProductDisplayMeta) => void;
   removeHistory: (id: string) => void;
   clearHistory: () => void;
-  toggleSaved: (code: string) => void;
-  addPantryItem: (code: string) => void;
+  toggleSaved: (code: string, meta?: ProductDisplayMeta) => Promise<boolean>;
+  addPantryItem: (code: string, meta?: ProductDisplayMeta) => void;
   updatePantryItem: (id: string, patch: Partial<Pick<PantryItem, 'quantity' | 'purchaseDate' | 'expiryDate' | 'reminderEnabled'>>) => void;
   removePantryItem: (id: string) => void;
+  enrichProductMeta: (code: string, meta: ProductDisplayMeta) => void;
+  addRecentSearch: (query: string) => void;
+  removeRecentSearch: (query: string) => void;
+  clearRecentSearches: () => void;
   addToCompare: (code: string) => void;
   removeFromCompare: (code: string) => void;
   clearCompare: () => void;
@@ -41,6 +47,7 @@ type AppState = PersonalSnapshot & {
 type Persisted = PersonalSnapshot & {
   onboardingComplete: boolean;
   torchPreferred: boolean;
+  recentSearches: string[];
 };
 
 const emptyPersonal = {
@@ -50,6 +57,7 @@ const emptyPersonal = {
   pantry: [] as PantryItem[],
   prices: {} as Record<string, string>,
   compare: [] as string[],
+  recentSearches: [] as string[],
   language: 'en' as Language,
   themePreference: 'system' as ThemePreference,
 };
@@ -57,12 +65,18 @@ const emptyPersonal = {
 let hydrateStarted = false;
 let persistQueue: Promise<void> = Promise.resolve();
 
-function schedulePersist(read: () => Persisted) {
-  persistQueue = persistQueue
+function schedulePersist(read: () => Persisted): Promise<boolean> {
+  const job = persistQueue
     .catch(() => undefined)
     .then(async () => {
       await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(read()));
+      return true;
     });
+  persistQueue = job.then(
+    () => undefined,
+    () => undefined,
+  );
+  return job.catch(() => false);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -81,21 +95,44 @@ function readPersisted(raw: string): Partial<Persisted> | null {
   }
 }
 
+function mergeMeta<T extends ProductDisplayMeta>(item: T, meta?: ProductDisplayMeta): T {
+  if (!meta) {
+    return item;
+  }
+  const nextName = meta.name?.trim() || item.name || null;
+  const nextBrand = meta.brand?.trim() || item.brand || null;
+  const nextImage = meta.imageUrl?.trim() || item.imageUrl || null;
+  if (nextName === (item.name ?? null) && nextBrand === (item.brand ?? null) && nextImage === (item.imageUrl ?? null)) {
+    return item;
+  }
+  return {
+    ...item,
+    name: nextName,
+    brand: nextBrand,
+    imageUrl: nextImage,
+  };
+}
+
 export const useAppStore = create<AppState>((set, get) => {
-  const persist = () => {
+  const snapshot = (): Persisted => {
     const state = get();
-    schedulePersist(() => ({
+    return {
       version: 1,
       saved: state.saved,
       history: state.history,
       pantry: state.pantry,
       prices: state.prices,
       compare: state.compare,
+      recentSearches: state.recentSearches,
       language: state.language,
       themePreference: state.themePreference,
       onboardingComplete: state.onboardingComplete,
       torchPreferred: state.torchPreferred,
-    }));
+    };
+  };
+
+  const persist = () => {
+    void schedulePersist(snapshot);
   };
 
   return {
@@ -133,6 +170,9 @@ export const useAppStore = create<AppState>((set, get) => {
             : [],
           prices: isRecord(data.prices) ? (data.prices as Record<string, string>) : {},
           compare: Array.isArray(data.compare) ? data.compare.filter((item) => typeof item === 'string').slice(0, 3) : [],
+          recentSearches: Array.isArray(data.recentSearches)
+            ? data.recentSearches.filter((item) => typeof item === 'string' && item.trim().length > 0).slice(0, 10)
+            : [],
         });
       } catch {
         set({ hydrated: true });
@@ -158,7 +198,7 @@ export const useAppStore = create<AppState>((set, get) => {
       set({ torchPreferred });
       persist();
     },
-    recordScan: (code, method) => {
+    recordScan: (code, method, meta) => {
       const latest = get().history[0];
       if (latest && latest.code === code && Date.now() - Date.parse(latest.scannedAt) < 5000) {
         return;
@@ -168,12 +208,15 @@ export const useAppStore = create<AppState>((set, get) => {
         code,
         scannedAt: new Date().toISOString(),
         method,
+        ...(meta?.name ? { name: meta.name } : {}),
+        ...(meta?.brand ? { brand: meta.brand } : {}),
+        ...(meta?.imageUrl ? { imageUrl: meta.imageUrl } : {}),
       };
       set({ history: [entry, ...get().history].slice(0, 80) });
       persist();
     },
-    recordManualCode: (code) => {
-      get().recordScan(code, 'manual-entry');
+    recordManualCode: (code, meta) => {
+      get().recordScan(code, 'manual-entry', meta);
     },
     removeHistory: (id) => {
       set({ history: get().history.filter((item) => item.id !== id) });
@@ -183,16 +226,29 @@ export const useAppStore = create<AppState>((set, get) => {
       set({ history: [] });
       persist();
     },
-    toggleSaved: (code) => {
-      const exists = get().saved.some((item) => item.code === code);
-      set({
-        saved: exists
-          ? get().saved.filter((item) => item.code !== code)
-          : [{ code, savedAt: new Date().toISOString() }, ...get().saved],
-      });
-      persist();
+    toggleSaved: async (code, meta) => {
+      const previous = get().saved;
+      const exists = previous.some((item) => item.code === code);
+      const next = exists
+        ? previous.filter((item) => item.code !== code)
+        : [
+            {
+              code,
+              savedAt: new Date().toISOString(),
+              ...(meta?.name ? { name: meta.name } : {}),
+              ...(meta?.brand ? { brand: meta.brand } : {}),
+              ...(meta?.imageUrl ? { imageUrl: meta.imageUrl } : {}),
+            },
+            ...previous,
+          ];
+      set({ saved: next });
+      const ok = await schedulePersist(snapshot);
+      if (!ok) {
+        set({ saved: previous });
+      }
+      return ok;
     },
-    addPantryItem: (code) => {
+    addPantryItem: (code, meta) => {
       const item: PantryItem = {
         id: createId(),
         code,
@@ -201,6 +257,9 @@ export const useAppStore = create<AppState>((set, get) => {
         expiryDate: null,
         reminderEnabled: false,
         createdAt: new Date().toISOString(),
+        ...(meta?.name ? { name: meta.name } : {}),
+        ...(meta?.brand ? { brand: meta.brand } : {}),
+        ...(meta?.imageUrl ? { imageUrl: meta.imageUrl } : {}),
       };
       set({ pantry: [item, ...get().pantry] });
       persist();
@@ -213,6 +272,53 @@ export const useAppStore = create<AppState>((set, get) => {
     },
     removePantryItem: (id) => {
       set({ pantry: get().pantry.filter((item) => item.id !== id) });
+      persist();
+    },
+    enrichProductMeta: (code, meta) => {
+      if (!meta.name && !meta.brand && !meta.imageUrl) {
+        return;
+      }
+      const state = get();
+      let changed = false;
+      const nextHistory = state.history.map((item) => {
+        if (item.code !== code) return item;
+        const merged = mergeMeta(item, meta);
+        if (merged !== item) changed = true;
+        return merged;
+      });
+      const nextSaved = state.saved.map((item) => {
+        if (item.code !== code) return item;
+        const merged = mergeMeta(item, meta);
+        if (merged !== item) changed = true;
+        return merged;
+      });
+      const nextPantry = state.pantry.map((item) => {
+        if (item.code !== code) return item;
+        const merged = mergeMeta(item, meta);
+        if (merged !== item) changed = true;
+        return merged;
+      });
+      if (!changed) {
+        return;
+      }
+      set({ history: nextHistory, saved: nextSaved, pantry: nextPantry });
+      persist();
+    },
+    addRecentSearch: (query) => {
+      const trimmed = query.trim();
+      if (!trimmed) {
+        return;
+      }
+      const deduped = [trimmed, ...get().recentSearches.filter((item) => item.toLowerCase() !== trimmed.toLowerCase())].slice(0, 10);
+      set({ recentSearches: deduped });
+      persist();
+    },
+    removeRecentSearch: (query) => {
+      set({ recentSearches: get().recentSearches.filter((item) => item !== query) });
+      persist();
+    },
+    clearRecentSearches: () => {
+      set({ recentSearches: [] });
       persist();
     },
     addToCompare: (code) => {
@@ -239,6 +345,7 @@ export const useAppStore = create<AppState>((set, get) => {
         pantry: [],
         prices: {},
         compare: [],
+        recentSearches: [],
       });
       persist();
     },

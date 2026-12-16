@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { SplashSequence } from '@/components/brand/SplashSequence';
+import { ToastHost } from '@/components/ui/Toast';
 import { useAppStore } from '@/store/use-app-store';
 import { AppThemeProvider, useColors, useScheme } from '@/theme/ThemeProvider';
 
@@ -67,12 +68,14 @@ function RootShell() {
           screenOptions={{
             headerShown: false,
             animation: 'slide_from_right',
+            animationDuration: 230,
             contentStyle: { backgroundColor: colors.background },
           }}
         >
           <Stack.Screen name="index" options={{ animation: 'none' }} />
           <Stack.Screen name="onboarding" options={{ animation: 'fade', gestureEnabled: false }} />
         </Stack>
+        <ToastHost />
         {showSplash ? (
           <View style={StyleSheet.absoluteFill} pointerEvents="auto">
             <SplashSequence onFinish={() => setAnimationDone(true)} />

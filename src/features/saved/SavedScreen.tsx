@@ -1,17 +1,24 @@
 import { router } from 'expo-router';
-import { Pressable, View } from 'react-native';
 
+import { ProductRow } from '@/components/products/ProductRow';
 import { AppText, Button, Card, EmptyState, StackScreen } from '@/components/ui/core';
+import { showToast } from '@/components/ui/Toast';
 import { useCopy } from '@/hooks/use-copy';
 import { useAppStore } from '@/store/use-app-store';
-import { useColors } from '@/theme/ThemeProvider';
-import { formatStamp } from '@/utils/dates';
+import { formatCompactStamp } from '@/utils/dates';
 
 export function SavedScreen() {
   const t = useCopy();
-  const colors = useColors();
   const saved = useAppStore((state) => state.saved);
   const toggleSaved = useAppStore((state) => state.toggleSaved);
+
+  const handleToggle = (code: string) => {
+    void toggleSaved(code).then((ok) => {
+      if (!ok) {
+        showToast(t('saveFailed'), 'error');
+      }
+    });
+  };
 
   return (
     <StackScreen title={t('savedProducts')}>
@@ -25,28 +32,17 @@ export function SavedScreen() {
         </Card>
       ) : (
         saved.map((item) => (
-          <Card key={item.code} onPress={() => router.push({ pathname: '/product/[code]', params: { code: item.code } })}>
-            <View style={styles.row}>
-              <View style={styles.flex}>
-                <AppText variant="heading">{item.code}</AppText>
-                <AppText variant="caption" tone="secondary">
-                  {formatStamp(item.savedAt)}
-                </AppText>
-              </View>
-              <Pressable accessibilityRole="button" onPress={() => toggleSaved(item.code)} hitSlop={8}>
-                <AppText variant="label" color={colors.primary}>
-                  {t('remove')}
-                </AppText>
-              </Pressable>
-            </View>
-          </Card>
+          <ProductRow
+            key={item.code}
+            code={item.code}
+            initialMeta={{ name: item.name, brand: item.brand, imageUrl: item.imageUrl }}
+            secondaryText={formatCompactStamp(item.savedAt)}
+            saved
+            onToggleSaved={() => handleToggle(item.code)}
+            onPress={() => router.push({ pathname: '/product/[code]', params: { code: item.code } })}
+          />
         ))
       )}
     </StackScreen>
   );
 }
-
-const styles = {
-  row: { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 12 },
-  flex: { flex: 1 },
-};
