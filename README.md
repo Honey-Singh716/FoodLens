@@ -42,6 +42,32 @@ If LAN fails, the `--tunnel ngrok` flag exposes Metro through a tunnel (requires
 
 Manual entry works without a camera. Product details, compare, pantry, history and saved lists all persist on-device for guests.
 
+## Backend (Phase 3)
+
+`backend/` is a modular Express + TypeScript API backed by Supabase Postgres.
+
+```bash
+cd backend
+cp .env.example .env   # set DATABASE_URL to your Supabase Postgres URI
+npm install
+psql "$DATABASE_URL" -f supabase/schema.sql   # or paste schema.sql into the Supabase SQL editor
+npm run dev            # http://localhost:5000
+```
+
+Endpoints: `GET /api/health`, `GET /api/products/barcode/:code` (catalog → OFF provider → cache),
+`GET /api/products/search`, `GET /api/products/:id`, `POST /api/products/compare`,
+`GET /api/ingredients/:name`.
+
+Point the app at it during device testing — the Expo tunnel does **not** expose the backend,
+so use your laptop's LAN IP:
+
+```bash
+# find IPv4 with `ipconfig`, then create foodscaner/.env:
+EXPO_PUBLIC_API_URL=http://192.168.1.5:5000
+```
+
+Without `EXPO_PUBLIC_API_URL` the app queries Open Food Facts directly — everything still works.
+
 ## Notes
 
 - Product data and images come from Open Food Facts (ODbL). Attribution is shown on product pages.

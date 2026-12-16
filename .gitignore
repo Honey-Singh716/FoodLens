@@ -41,3 +41,9 @@ example
 # generated native folders
 /ios
 /android
+
+# backend
+backend/node_modules/
+backend/dist/
+.env
+backend/.env

@@ -1,3 +1,4 @@
+import { lookupViaBackend } from '@/services/products/backend';
 import { fetchOffProduct } from '@/services/products/off';
 import { isCacheFresh, readCachedProduct, writeCachedProduct } from '@/services/products/cache';
 import type { ProductLookup, ProductRecord } from '@/types/product';
@@ -13,6 +14,11 @@ async function lookup(code: string): Promise<ProductLookup> {
   const normalized = normalizeBarcode(code);
   if (!normalized) {
     return { status: 'error', reason: 'invalid' };
+  }
+
+  const viaBackend = await lookupViaBackend(normalized);
+  if (viaBackend) {
+    return viaBackend;
   }
 
   const cached = await readCachedProduct(normalized);
