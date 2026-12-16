@@ -136,6 +136,10 @@ function AccountCard() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const canSubmit = emailValid && password.length >= 6 && !busy;
 
   useEffect(() => {
     void getSession().then(setSession);
@@ -146,15 +150,42 @@ function AccountCard() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  const friendlyError = (err: unknown) => {
+    const message = err instanceof Error ? err.message : '';
+    if (message.includes('Invalid login credentials')) {
+      return t('authInvalidCreds');
+    }
+    if (message.includes('Email not confirmed')) {
+      return t('authEmailNotConfirmed');
+    }
+    if (message.includes('already registered') || message.includes('already been registered')) {
+      return t('authUserExists');
+    }
+    if (message.includes('Password')) {
+      return t('authWeakPassword');
+    }
+    return t('authError');
+  };
+
   const run = async (action: 'in' | 'up') => {
+    if (!canSubmit) {
+      return;
+    }
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       const result = action === 'in' ? await signIn(email.trim(), password) : await signUp(email.trim(), password);
-      setSession(result);
-      await syncNow();
+      if (result) {
+        setSession(result);
+        await syncNow();
+      } else {
+        // Supabase returns no session when email confirmation is required.
+        setNotice(t('authCheckEmail'));
+        setPassword('');
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('authError'));
+      setError(friendlyError(err));
     } finally {
       setBusy(false);
     }
@@ -188,16 +219,49 @@ function AccountCard() {
           <Button label={t('signOut')} variant="ghost" onPress={() => void doSignOut()} />
         </View>
       ) : supabaseConfigured ? (
-        <View style={{ gap: 8 }}>
-          <AuthInput placeholder={t('email')} value={email} onChange={setEmail} keyboard="email-address" />
-          <AuthInput placeholder={t('password')} value={password} onChange={setPassword} secure />
+        <View style={{ gap: 10 }}>
+          <AuthInput
+            placeholder={t('email')}
+            value={email}
+            onChange={(v) => {
+              setEmail(v);
+              setError(null);
+            }}
+            keyboard="email-address"
+          />
+          <AuthInput
+            placeholder={t('password')}
+            value={password}
+            onChange={(v) => {
+              setPassword(v);
+              setError(null);
+            }}
+            secure
+          />
+          <AppText variant="caption" tone="muted">
+            {t('authPasswordHint')}
+          </AppText>
+          {!emailValid && email.length > 0 ? (
+            <AppText variant="caption" color="#8A4B32">
+              {t('authEmailInvalid')}
+            </AppText>
+          ) : null}
+          {password.length > 0 && password.length < 6 ? (
+            <AppText variant="caption" color="#8A4B32">
+              {t('authPasswordShort')}
+            </AppText>
+          ) : null}
           {error ? (
             <AppText variant="caption" color="#8A4B32">
               {error}
             </AppText>
           ) : null}
+          {notice ? <Notice>{notice}</Notice> : null}
           <Button label={busy ? t('loading') : t('signIn')} onPress={() => void run('in')} />
           <Button label={t('signUp')} variant="secondary" onPress={() => void run('up')} />
+          <AppText variant="caption" tone="muted" style={{ textAlign: 'center' }}>
+            {t('authSyncNote')}
+          </AppText>
         </View>
       ) : null}
     </Card>
