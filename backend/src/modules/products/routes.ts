@@ -78,6 +78,29 @@ productsRouter.get('/:id', async (req, res) => {
   }
 });
 
+productsRouter.post('/contributions', async (req, res) => {
+  const schema = z.object({
+    barcode: barcodeSchema,
+    name: z.string().trim().max(200).optional(),
+    brand: z.string().trim().max(120).optional(),
+    ingredientsText: z.string().trim().max(4000).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'invalid_submission' });
+    return;
+  }
+  try {
+    const result = await pool.query(
+      `insert into product_submissions (barcode, payload) values ($1, $2) returning id`,
+      [parsed.data.barcode, JSON.stringify(parsed.data)],
+    );
+    res.status(201).json({ id: result.rows[0].id, status: 'pending' });
+  } catch {
+    res.status(503).json({ error: 'db_unavailable' });
+  }
+});
+
 productsRouter.post('/compare', async (req, res) => {
   const schema = z.object({ codes: z.array(barcodeSchema).min(2).max(3) });
   const parsed = schema.safeParse(req.body);

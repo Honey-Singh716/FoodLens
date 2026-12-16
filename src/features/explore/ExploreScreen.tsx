@@ -14,8 +14,8 @@ export function ExploreScreen() {
   const t = useCopy();
   const colors = useColors();
   const language = useAppStore((state) => state.language);
-  const params = useLocalSearchParams<{ category?: string }>();
-  const [query, setQuery] = useState('');
+  const params = useLocalSearchParams<{ category?: string; q?: string }>();
+  const [query, setQuery] = useState(typeof params.q === 'string' ? params.q : '');
   const [category, setCategory] = useState(typeof params.category === 'string' ? params.category : 'all');
   const [hits, setHits] = useState<ProductHit[]>([]);
   const [loading, setLoading] = useState(false);

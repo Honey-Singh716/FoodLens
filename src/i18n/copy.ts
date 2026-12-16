@@ -201,6 +201,14 @@ export const en = {
   noResultsBody: 'Try a different spelling, a brand name, or another category.',
   loading: 'Loading…',
   loadMore: 'Load more',
+  searchByName: 'Search by name',
+  submitProduct: 'Submit product info',
+  submitTitle: 'Help the catalog',
+  submitBody:
+    'Share what you can read on the package. Submissions are reviewed before they appear for other users. Photos are never uploaded automatically.',
+  productNameLabel: 'Product name',
+  submitThanks: 'Thank you — your submission was received for review.',
+  backendRequired: 'Submitting needs the FoodLens backend. It is not configured on this device yet.',
 } as const;
 
 export const hi: { [Key in keyof typeof en]: string } = {
@@ -399,6 +407,14 @@ export const hi: { [Key in keyof typeof en]: string } = {
   noResultsBody: 'दूसरी वर्तनी, ब्रांड नाम या दूसरी श्रेणी आज़माएँ।',
   loading: 'लोड हो रहा है…',
   loadMore: 'और लोड करें',
+  searchByName: 'नाम से खोजें',
+  submitProduct: 'उत्पाद जानकारी भेजें',
+  submitTitle: 'कैटलॉग में मदद करें',
+  submitBody:
+    'पैकेट पर जो पढ़ सकें वह साझा करें। सबमिशन की समीक्षा के बाद ही यह दूसरों को दिखेगा। फ़ोटो अपने आप अपलोड नहीं होतीं।',
+  productNameLabel: 'उत्पाद का नाम',
+  submitThanks: 'धन्यवाद — आपकी सबमिशन समीक्षा के लिए मिल गई।',
+  backendRequired: 'सबमिशन के लिए FoodLens बैकएंड चाहिए। इस डिवाइस पर अभी कॉन्फ़िगर नहीं है।',
 };
 
 export type CopyKey = keyof typeof en;

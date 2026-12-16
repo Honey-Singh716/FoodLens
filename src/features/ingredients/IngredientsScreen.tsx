@@ -5,6 +5,7 @@ import * as Speech from 'expo-speech';
 
 import { AppText, Card, Skeleton, StackScreen } from '@/components/ui/core';
 import { useCopy } from '@/hooks/use-copy';
+import { explainIngredient, type IngredientExplanation } from '@/data/ingredients';
 import { getProduct } from '@/services/products/repository';
 import { useAppStore } from '@/store/use-app-store';
 import { useColors } from '@/theme/ThemeProvider';
@@ -21,6 +22,25 @@ export function IngredientsScreen() {
   const [product, setProduct] = useState<ProductRecord | null>(null);
   const [state, setState] = useState<'idle' | 'loading' | 'done'>('idle');
   const [speaking, setSpeaking] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [explanation, setExplanation] = useState<IngredientExplanation | null>(null);
+  const [explanationLoading, setExplanationLoading] = useState(false);
+
+  useEffect(() => {
+    if (!selected) {
+      return;
+    }
+    let alive = true;
+    void explainIngredient(selected, language).then((result) => {
+      if (alive) {
+        setExplanation(result);
+        setExplanationLoading(false);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [selected, language]);
 
   useEffect(() => {
     if (!valid) {
@@ -71,16 +91,42 @@ export function IngredientsScreen() {
           <AppText variant="heading">{product.name ?? code}</AppText>
           <View style={styles.chips}>
             {ingredients.map((item) => (
-              <View key={item} style={[styles.chip, { backgroundColor: colors.sage }]}>
-                <AppText variant="caption" color={colors.primary}>
+              <Pressable
+                key={item}
+                accessibilityRole="button"
+                onPress={() => {
+                  setExplanation(null);
+                  setExplanationLoading(true);
+                  setSelected(item);
+                }}
+                style={[styles.chip, { backgroundColor: selected === item ? colors.primary : colors.sage }]}
+              >
+                <AppText variant="caption" color={selected === item ? colors.primaryText : colors.primary}>
                   {item}
                 </AppText>
-              </View>
+              </Pressable>
             ))}
           </View>
-          <AppText variant="caption" tone="secondary">
-            {t('ingredientExplainPending')}
-          </AppText>
+          {selected ? (
+            <View style={{ gap: 6 }}>
+              <AppText variant="label">{selected}</AppText>
+              {explanationLoading ? (
+                <Skeleton height={14} />
+              ) : explanation ? (
+                <AppText variant="caption" tone="secondary">
+                  {language === 'hi' ? explanation.purposeHi : explanation.purposeEn}
+                </AppText>
+              ) : (
+                <AppText variant="caption" tone="secondary">
+                  {t('ingredientExplainPending')}
+                </AppText>
+              )}
+            </View>
+          ) : (
+            <AppText variant="caption" tone="secondary">
+              {t('ingredientExplainPending')}
+            </AppText>
+          )}
         </Card>
       ) : (
         <Card>

@@ -1,11 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, Share, StyleSheet, View } from 'react-native';
+import { Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 
 import { AppText, Button, Card, Icon, Notice, Sheet, Skeleton, StackScreen } from '@/components/ui/core';
 import { useCopy } from '@/hooks/use-copy';
 import { getProduct } from '@/services/products/repository';
+import { apiUrl } from '@/services/api';
+import { explainIngredient, type IngredientExplanation } from '@/data/ingredients';
 import { useAppStore } from '@/store/use-app-store';
 import { useColors } from '@/theme/ThemeProvider';
 import type { ProductLookup, ProductRecord } from '@/types/product';
@@ -22,6 +24,9 @@ export function ProductScreen() {
   const [lookup, setLookup] = useState<ProductLookup | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [ingredientOpen, setIngredientOpen] = useState<string | null>(null);
+  const [explanation, setExplanation] = useState<IngredientExplanation | null>(null);
+  const [explanationLoading, setExplanationLoading] = useState(false);
+  const language = useAppStore((state) => state.language);
 
   const saved = useAppStore((state) => state.saved.some((item) => item.code === code));
   const toggleSaved = useAppStore((state) => state.toggleSaved);
@@ -42,6 +47,22 @@ export function ProductScreen() {
       alive = false;
     };
   }, [code, preview, valid, reloadKey]);
+
+  useEffect(() => {
+    if (!ingredientOpen) {
+      return;
+    }
+    let alive = true;
+    void explainIngredient(ingredientOpen, language).then((result) => {
+      if (alive) {
+        setExplanation(result);
+        setExplanationLoading(false);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [ingredientOpen, language]);
 
   const product = lookup?.status === 'found' ? lookup.product : null;
 
@@ -97,12 +118,29 @@ export function ProductScreen() {
             router.push('/pantry');
           }}
           onShare={() => void share()}
-          onIngredient={setIngredientOpen}
+          onIngredient={(name) => {
+            setExplanation(null);
+            setExplanationLoading(true);
+            setIngredientOpen(name);
+          }}
         />
       ) : null}
       <Sheet visible={ingredientOpen !== null} title={ingredientOpen ?? ''} onClose={() => setIngredientOpen(null)}>
         <AppText variant="heading">{ingredientOpen}</AppText>
-        <AppText tone="secondary">{t('ingredientExplainPending')}</AppText>
+        {explanationLoading ? (
+          <Skeleton height={14} />
+        ) : explanation ? (
+          <View style={{ gap: 8 }}>
+            <AppText variant="caption" tone="muted">
+              {explanation.category}
+            </AppText>
+            <AppText tone="secondary">
+              {language === 'hi' ? explanation.purposeHi : explanation.purposeEn}
+            </AppText>
+          </View>
+        ) : (
+          <AppText tone="secondary">{t('ingredientExplainPending')}</AppText>
+        )}
       </Sheet>
     </StackScreen>
   );
@@ -138,17 +176,103 @@ function ErrorState({ reason, onRetry }: { reason: string; onRetry: () => void }
 
 function MissingProduct({ code, onRetry }: { code: string; onRetry: () => void }) {
   const t = useCopy();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [brand, setBrand] = useState('');
+  const [ingredientsText, setIngredientsText] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const submit = async () => {
+    const url = apiUrl('/api/products/contributions');
+    if (!url) {
+      setSubmitError(t('backendRequired'));
+      return;
+    }
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          barcode: code,
+          name: name.trim() || undefined,
+          brand: brand.trim() || undefined,
+          ingredientsText: ingredientsText.trim() || undefined,
+        }),
+      });
+      if (!response.ok) {
+        setSubmitError(t('errorNetwork'));
+        return;
+      }
+      setSubmitted(true);
+      setSheetOpen(false);
+    } catch {
+      setSubmitError(t('errorNetwork'));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <View style={{ gap: 12 }}>
       <Card>
         <EmptyStateLocal icon="search-outline" title={t('productNotFound')} body={t('productNotFoundBody')} />
       </Card>
+      {submitted ? <Notice>{t('submitThanks')}</Notice> : null}
       <Button label={t('retry')} onPress={onRetry} />
+      <Button label={t('searchByName')} variant="secondary" onPress={() => router.navigate({ pathname: '/(tabs)/explore', params: { q: '' } })} />
       <Button label={t('scanLabel')} variant="secondary" onPress={() => router.navigate({ pathname: '/(tabs)/scan', params: { intent: 'label' } })} />
       <Button label={t('manualEntry')} variant="secondary" onPress={() => router.navigate('/(tabs)/scan')} />
+      <Button label={t('submitProduct')} variant="secondary" onPress={() => setSheetOpen(true)} />
       <AppText variant="caption" tone="secondary" style={{ textAlign: 'center' }}>
         {t('barcodeLabel')}: {code}
       </AppText>
+
+      <Sheet visible={sheetOpen} title={t('submitTitle')} onClose={() => setSheetOpen(false)}>
+        <AppText tone="secondary">{t('submitBody')}</AppText>
+        <SubmitField label={t('productNameLabel')} value={name} onChange={setName} />
+        <SubmitField label={t('brand')} value={brand} onChange={setBrand} />
+        <SubmitField label={t('ingredients')} value={ingredientsText} onChange={setIngredientsText} multiline />
+        {submitError ? (
+          <AppText variant="caption" color="#8A4B32">
+            {submitError}
+          </AppText>
+        ) : null}
+        <Button label={submitting ? t('loading') : t('submitProduct')} onPress={() => void submit()} />
+      </Sheet>
+    </View>
+  );
+}
+
+function SubmitField({ label, value, onChange, multiline = false }: { label: string; value: string; onChange: (v: string) => void; multiline?: boolean }) {
+  const colors = useColors();
+  return (
+    <View style={{ gap: 4 }}>
+      <AppText variant="label" tone="secondary">
+        {label}
+      </AppText>
+      <TextInput
+        value={value}
+        onChangeText={onChange}
+        multiline={multiline}
+        autoCorrect={false}
+        placeholderTextColor={colors.textMuted}
+        style={{
+          minHeight: multiline ? 96 : 48,
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: colors.border,
+          backgroundColor: colors.background,
+          color: colors.text,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          fontSize: 15,
+          textAlignVertical: 'top',
+        }}
+      />
     </View>
   );
 }
