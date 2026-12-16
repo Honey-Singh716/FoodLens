@@ -1,4 +1,4 @@
-import { Tabs } from 'expo-router/js-tabs';
+import { Tabs } from 'expo-router';
 
 import { FoodLensTabBar } from '@/components/navigation/FoodLensTabBar';
 import { useCopy } from '@/hooks/use-copy';
