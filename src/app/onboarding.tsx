@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import { BackHandler, Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LogoMark } from '@/components/brand/LogoMark';
+import { AnimatedEntrance } from '@/components/ui/AnimatedEntrance';
 import { AppText, Button } from '@/components/ui/core';
 import { useCopy } from '@/hooks/use-copy';
 import { useAppStore } from '@/store/use-app-store';
@@ -62,9 +63,11 @@ export default function OnboardingScreen() {
           setPage(Math.round(event.nativeEvent.contentOffset.x / width));
         }}
       >
-        {pages.map((item) => (
+        {pages.map((item, index) => (
           <View key={item.title} style={[styles.page, { width }]}>
-            <OnboardingArt kind={item.mark} />
+            <AnimatedEntrance key={index} distance={16}>
+              <OnboardingArt kind={item.mark} />
+            </AnimatedEntrance>
             <AppText variant="title" style={styles.copy}>
               {t(item.title)}
             </AppText>
@@ -96,32 +99,26 @@ export default function OnboardingScreen() {
   );
 }
 
+const onboardingImages = {
+  leaf: require('../../assets/images/onboarding/maggi.jpg'),
+  scan: require('../../assets/images/onboarding/lays.jpg'),
+  compareA: require('../../assets/images/onboarding/parle.jpg'),
+  compareB: require('../../assets/images/onboarding/amul.jpg'),
+} as const;
+
 function OnboardingArt({ kind }: { kind: 'leaf' | 'scan' | 'compare' }) {
   const colors = useColors();
-  if (kind === 'scan') {
-    return (
-      <View style={[styles.art, { backgroundColor: colors.backgroundDeep }]}>
-        <View style={[styles.phone, { borderColor: colors.accent }]}>
-          <View style={styles.finder}>
-            <View style={[styles.scanLine, { backgroundColor: colors.accent }]} />
-          </View>
-        </View>
-      </View>
-    );
-  }
   if (kind === 'compare') {
     return (
-      <View style={[styles.art, { backgroundColor: colors.sage }]}>
-        <View style={styles.columns}>
-          <View style={[styles.column, { backgroundColor: colors.card }]} />
-          <View style={[styles.column, { backgroundColor: colors.card }]} />
-        </View>
+      <View style={[styles.art, styles.artRow, { backgroundColor: colors.sage }]}>
+        <Image source={onboardingImages.compareA} style={styles.artImage} resizeMode="cover" />
+        <Image source={onboardingImages.compareB} style={styles.artImage} resizeMode="cover" />
       </View>
     );
   }
   return (
     <View style={[styles.art, { backgroundColor: colors.sage }]}>
-      <LogoMark size={92} tone="lime" />
+      <Image source={onboardingImages[kind]} style={styles.artImageFill} resizeMode="cover" />
     </View>
   );
 }
@@ -142,12 +139,9 @@ const styles = StyleSheet.create({
   art: {
     height: 220,
     borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
+    overflow: 'hidden',
   },
-  phone: { width: 112, height: 168, borderRadius: 22, borderWidth: 3, alignItems: 'center', justifyContent: 'center' },
-  finder: { width: 72, height: 48, borderRadius: 8, borderWidth: 2, borderColor: '#C8E8A5', overflow: 'hidden', justifyContent: 'center' },
-  scanLine: { height: 2 },
-  columns: { flexDirection: 'row', gap: 12 },
-  column: { width: 78, height: 120, borderRadius: 16 },
+  artRow: { flexDirection: 'row', gap: 8, padding: 8 },
+  artImage: { flex: 1, borderRadius: 20 },
+  artImageFill: { width: '100%', height: '100%' },
 });

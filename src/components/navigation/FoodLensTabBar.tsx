@@ -1,9 +1,11 @@
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ComponentProps } from 'react';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText, Icon } from '@/components/ui/core';
 import { useCopy } from '@/hooks/use-copy';
+import { useReducedMotion } from '@/hooks/use-reduced-motion';
 import { useColors } from '@/theme/ThemeProvider';
 import { lightTap } from '@/utils/haptics';
 
@@ -49,41 +51,87 @@ export function FoodLensTabBar({ state, emitter, navigateToTab }: BottomTabBarPr
           }
         };
         if (meta.name === 'scan') {
-          return (
-            <Pressable
-              key={route.key}
-              accessibilityRole="button"
-              accessibilityLabel={t('scan')}
-              accessibilityState={{ selected: focused }}
-              onPress={onPress}
-              style={styles.slot}
-            >
-              <View style={[styles.scan, { backgroundColor: '#214E36', borderColor: focused ? '#C8E8A5' : '#214E36' }]}>
-                <Icon name="barcode" size={26} color="#F7F8F2" />
-              </View>
-              <AppText variant="label" color={focused ? colors.primary : colors.textMuted}>
-                {t('scan')}
-              </AppText>
-            </Pressable>
-          );
+          return <ScanTab key={route.key} focused={focused} onPress={onPress} />;
         }
         return (
-          <Pressable
+          <RegularTab
             key={route.key}
-            accessibilityRole="button"
-            accessibilityLabel={t(meta.label)}
-            accessibilityState={{ selected: focused }}
+            focused={focused}
             onPress={onPress}
-            style={styles.slot}
-          >
-            <Icon name={focused ? meta.active : meta.icon} size={22} color={focused ? colors.primary : colors.textMuted} />
-            <AppText variant="label" color={focused ? colors.primary : colors.textMuted}>
-              {t(meta.label)}
-            </AppText>
-          </Pressable>
+            icon={focused ? meta.active : meta.icon}
+            label={t(meta.label)}
+          />
         );
       })}
     </View>
+  );
+}
+
+function useFocusScale(focused: boolean) {
+  const reducedMotion = useReducedMotion();
+  const [scale] = useState(() => new Animated.Value(focused ? 1 : 0));
+
+  useEffect(() => {
+    if (reducedMotion) {
+      scale.setValue(focused ? 1 : 0);
+      return;
+    }
+    Animated.spring(scale, {
+      toValue: focused ? 1 : 0,
+      useNativeDriver: true,
+      friction: 5,
+      tension: 160,
+    }).start();
+  }, [focused, reducedMotion, scale]);
+
+  return scale.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.12],
+  });
+}
+
+function RegularTab({ focused, onPress, icon, label }: { focused: boolean; onPress: () => void; icon: ComponentProps<typeof Icon>['name']; label: string }) {
+  const colors = useColors();
+  const iconScale = useFocusScale(focused);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected: focused }}
+      onPress={onPress}
+      style={styles.slot}
+    >
+      <Animated.View style={{ transform: [{ scale: iconScale }] }}>
+        <Icon name={icon} size={22} color={focused ? colors.primary : colors.textMuted} />
+      </Animated.View>
+      <AppText variant="label" color={focused ? colors.primary : colors.textMuted}>
+        {label}
+      </AppText>
+    </Pressable>
+  );
+}
+
+function ScanTab({ focused, onPress }: { focused: boolean; onPress: () => void }) {
+  const colors = useColors();
+  const t = useCopy();
+  const iconScale = useFocusScale(focused);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t('scan')}
+      accessibilityState={{ selected: focused }}
+      onPress={onPress}
+      style={styles.slot}
+    >
+      <Animated.View style={{ transform: [{ scale: iconScale }] }}>
+        <View style={[styles.scan, { backgroundColor: '#214E36', borderColor: focused ? '#C8E8A5' : '#214E36' }]}>
+          <Icon name="barcode" size={26} color="#F7F8F2" />
+        </View>
+      </Animated.View>
+      <AppText variant="label" color={focused ? colors.primary : colors.textMuted}>
+        {t('scan')}
+      </AppText>
+    </Pressable>
   );
 }
 

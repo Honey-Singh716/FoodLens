@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { LogoMark } from '@/components/brand/LogoMark';
+import { AnimatedEntrance } from '@/components/ui/AnimatedEntrance';
 import { AppText, Button, Card, EmptyState, Icon, Notice, Screen } from '@/components/ui/core';
 import { categories } from '@/data/categories';
 import { useCopy } from '@/hooks/use-copy';
@@ -26,47 +27,57 @@ export function HomeScreen() {
 
   return (
     <Screen tab>
-      <View style={styles.brandRow}>
-        <LogoMark size={40} />
-        <View style={styles.brandCopy}>
-          <AppText variant="heading">{t('appName')}</AppText>
-          <AppText variant="caption" tone="secondary">
-            {t('tagline')}
-          </AppText>
+      <AnimatedEntrance>
+        <View style={styles.brandRow}>
+          <LogoMark size={40} />
+          <View style={styles.brandCopy}>
+            <AppText variant="heading">{t('appName')}</AppText>
+            <AppText variant="caption" tone="secondary">
+              {t('tagline')}
+            </AppText>
+          </View>
+          <View style={[styles.guest, { backgroundColor: colors.sage }]}>
+            <AppText variant="label" color={colors.primary}>
+              {t('guest')}
+            </AppText>
+          </View>
         </View>
-        <View style={[styles.guest, { backgroundColor: colors.sage }]}>
-          <AppText variant="label" color={colors.primary}>
-            {t('guest')}
-          </AppText>
-        </View>
-      </View>
+      </AnimatedEntrance>
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => router.navigate('/(tabs)/explore')}
-        style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border }]}
-      >
-        <Icon name="search" size={18} color={colors.textMuted} />
-        <AppText tone="muted">{t('searchProducts')}</AppText>
-      </Pressable>
-
-      <Button label={t('scanProduct')} icon="barcode" onPress={() => router.navigate('/(tabs)/scan')} />
-
-      <View style={styles.row}>
-        <Card style={styles.flex} onPress={() => router.navigate('/(tabs)/scan')}>
-          <Icon name="scan" color={colors.primary} />
-          <AppText variant="label">{t('scanBarcode')}</AppText>
-        </Card>
-        <Card
-          style={styles.flex}
-          onPress={() => router.navigate({ pathname: '/(tabs)/scan', params: { intent: 'label' } })}
+      <AnimatedEntrance delay={60}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.navigate('/(tabs)/explore')}
+          style={[styles.search, { backgroundColor: colors.card, borderColor: colors.border }]}
         >
-          <Icon name="document-text-outline" color={colors.primary} />
-          <AppText variant="label">{t('scanLabel')}</AppText>
-        </Card>
-      </View>
+          <Icon name="search" size={18} color={colors.textMuted} />
+          <AppText tone="muted">{t('searchProducts')}</AppText>
+        </Pressable>
+      </AnimatedEntrance>
 
-      <SectionTitle title={t('recentlyScanned')} action={history.length ? t('history') : undefined} onAction={() => router.push('/history')} />
+      <AnimatedEntrance delay={110}>
+        <Button label={t('scanProduct')} icon="barcode" onPress={() => router.navigate('/(tabs)/scan')} />
+      </AnimatedEntrance>
+
+      <AnimatedEntrance delay={160}>
+        <View style={styles.row}>
+          <Card style={styles.flex} onPress={() => router.navigate('/(tabs)/scan')}>
+            <Icon name="scan" color={colors.primary} />
+            <AppText variant="label">{t('scanBarcode')}</AppText>
+          </Card>
+          <Card
+            style={styles.flex}
+            onPress={() => router.navigate({ pathname: '/(tabs)/scan', params: { intent: 'label' } })}
+          >
+            <Icon name="document-text-outline" color={colors.primary} />
+            <AppText variant="label">{t('scanLabel')}</AppText>
+          </Card>
+        </View>
+      </AnimatedEntrance>
+
+      <AnimatedEntrance delay={210}>
+        <SectionTitle title={t('recentlyScanned')} action={history.length ? t('history') : undefined} onAction={() => router.push('/history')} />
+      </AnimatedEntrance>
       {history.length === 0 ? (
         <Card>
           <EmptyState icon="time-outline" title={t('emptyRecentTitle')} body={t('emptyRecentBody')} />
@@ -82,7 +93,9 @@ export function HomeScreen() {
         ))
       )}
 
-      <SectionTitle title={t('savedProducts')} action={saved.length ? t('open') : undefined} onAction={() => router.push('/saved')} />
+      <AnimatedEntrance delay={260}>
+        <SectionTitle title={t('savedProducts')} action={saved.length ? t('open') : undefined} onAction={() => router.push('/saved')} />
+      </AnimatedEntrance>
       {saved.length === 0 ? (
         <Card>
           <EmptyState icon="bookmark-outline" title={t('emptySavedTitle')} body={t('emptySavedBody')} />
@@ -102,7 +115,9 @@ export function HomeScreen() {
         </ScrollView>
       )}
 
-      <AppText variant="heading">{t('categories')}</AppText>
+      <AnimatedEntrance delay={310}>
+        <AppText variant="heading">{t('categories')}</AppText>
+      </AnimatedEntrance>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
         {categories.map((category) => (
           <Pressable
@@ -118,20 +133,24 @@ export function HomeScreen() {
         ))}
       </ScrollView>
 
-      <Card onPress={() => router.push('/pantry')}>
-        <View style={styles.inline}>
-          <Icon name="cube-outline" color={colors.primary} />
-          <View style={styles.flex}>
-            <AppText variant="heading">{t('pantry')}</AppText>
-            <AppText variant="caption" tone="secondary">
-              {pantry.length === 0 ? t('pantryEmptyTitle') : String(pantry.length)}
-            </AppText>
+      <AnimatedEntrance delay={360}>
+        <Card onPress={() => router.push('/pantry')}>
+          <View style={styles.inline}>
+            <Icon name="cube-outline" color={colors.primary} />
+            <View style={styles.flex}>
+              <AppText variant="heading">{t('pantry')}</AppText>
+              <AppText variant="caption" tone="secondary">
+                {pantry.length === 0 ? t('pantryEmptyTitle') : String(pantry.length)}
+              </AppText>
+            </View>
+            <Icon name="chevron-forward" color={colors.textMuted} />
           </View>
-          <Icon name="chevron-forward" color={colors.textMuted} />
-        </View>
-      </Card>
+        </Card>
+      </AnimatedEntrance>
 
-      <AppText variant="heading">{t('expiryReminders')}</AppText>
+      <AnimatedEntrance delay={410}>
+        <AppText variant="heading">{t('expiryReminders')}</AppText>
+      </AnimatedEntrance>
       {upcoming.length === 0 ? (
         <Card>
           <EmptyState icon="alarm-outline" title={t('emptyExpiryTitle')} body={t('emptyExpiryBody')} />

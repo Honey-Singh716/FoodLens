@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, Share, StyleSheet, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 
+import { AnimatedEntrance } from '@/components/ui/AnimatedEntrance';
 import { AppText, Button, Card, Icon, Notice, Sheet, Skeleton, StackScreen } from '@/components/ui/core';
 import { useCopy } from '@/hooks/use-copy';
 import { getProduct } from '@/services/products/repository';
@@ -317,41 +318,46 @@ function ProductBody({
 
   return (
     <View style={{ gap: 16 }}>
-      <View style={[styles.hero, { backgroundColor: colors.sage }]}>
-        {product.imageUrl ? (
-          <Image source={{ uri: product.imageUrl }} style={styles.heroImage} contentFit="contain" transition={200} />
-        ) : (
-          <>
-            <Icon name="image-outline" size={36} color={colors.primary} />
-            <AppText variant="caption" tone="secondary">
-              {t('notAvailable')}
+      <AnimatedEntrance>
+        <View style={{ gap: 16 }}>
+          <View style={[styles.hero, { backgroundColor: colors.sage }]}>
+            {product.imageUrl ? (
+              <Image source={{ uri: product.imageUrl }} style={styles.heroImage} contentFit="contain" transition={200} />
+            ) : (
+              <>
+                <Icon name="image-outline" size={36} color={colors.primary} />
+                <AppText variant="caption" tone="secondary">
+                  {t('notAvailable')}
+                </AppText>
+              </>
+            )}
+          </View>
+
+          <View style={{ gap: 4 }}>
+            <AppText variant="title">{product.name ?? code}</AppText>
+            <AppText tone="secondary">
+              {[product.brand, product.quantity].filter(Boolean).join(' · ') || t('notAvailable')}
             </AppText>
-          </>
-        )}
-      </View>
+            {product.categories[0] ? (
+              <AppText variant="caption" tone="muted">
+                {product.categories.slice(0, 3).join(' · ')}
+              </AppText>
+            ) : null}
+          </View>
 
-      <View style={{ gap: 4 }}>
-        <AppText variant="title">{product.name ?? code}</AppText>
-        <AppText tone="secondary">
-          {[product.brand, product.quantity].filter(Boolean).join(' · ') || t('notAvailable')}
-        </AppText>
-        {product.categories[0] ? (
-          <AppText variant="caption" tone="muted">
-            {product.categories.slice(0, 3).join(' · ')}
-          </AppText>
-        ) : null}
-      </View>
+          {stale ? <Notice>{t('staleCacheNote')}</Notice> : null}
 
-      {stale ? <Notice>{t('staleCacheNote')}</Notice> : null}
+          <Card>
+            <Action icon="git-compare-outline" label={t('compareAction')} onPress={onCompare} />
+            <Action icon={saved ? 'bookmark' : 'bookmark-outline'} label={saved ? t('saved') : t('save')} onPress={onToggleSaved} />
+            <Action icon="cube-outline" label={t('addToPantry')} onPress={onPantry} />
+            <Action icon="barcode-outline" label={t('scanAnother')} onPress={() => router.navigate('/(tabs)/scan')} />
+            <Action icon="share-outline" label={t('share')} onPress={onShare} />
+          </Card>
+        </View>
+      </AnimatedEntrance>
 
-      <Card>
-        <Action icon="git-compare-outline" label={t('compareAction')} onPress={onCompare} />
-        <Action icon={saved ? 'bookmark' : 'bookmark-outline'} label={saved ? t('saved') : t('save')} onPress={onToggleSaved} />
-        <Action icon="cube-outline" label={t('addToPantry')} onPress={onPantry} />
-        <Action icon="barcode-outline" label={t('scanAnother')} onPress={() => router.navigate('/(tabs)/scan')} />
-        <Action icon="share-outline" label={t('share')} onPress={onShare} />
-      </Card>
-
+      <AnimatedEntrance delay={80}>
       <Section title={t('productOverview')}>
         <Fact label={t('brand')} value={product.brand} />
         <Fact label={t('quantity')} value={product.quantity} />
@@ -362,7 +368,9 @@ function ProductBody({
         <Fact label={t('retrievedAt')} value={formatStamp(product.retrievedAt)} />
         <Fact label={t('lastUpdated')} value={product.lastModified ? formatStamp(product.lastModified) : null} />
       </Section>
+      </AnimatedEntrance>
 
+      <AnimatedEntrance delay={140}>
       <Section title={t('ingredients')}>
         {product.ingredientsText ? (
           <View style={{ gap: 8 }}>
@@ -378,7 +386,9 @@ function ProductBody({
           <AppText tone="secondary">{t('notRetrieved')}</AppText>
         )}
       </Section>
+      </AnimatedEntrance>
 
+      <AnimatedEntrance delay={200}>
       <Section title={t('allergens')} caution={t('allergenCaution')}>
         <TagRow tags={product.allergens} empty={t('notAvailable')} />
         {product.traces.length > 0 ? (
@@ -387,7 +397,9 @@ function ProductBody({
           </AppText>
         ) : null}
       </Section>
+      </AnimatedEntrance>
 
+      <AnimatedEntrance delay={260}>
       <Section title={t('nutrition')}>
         {nutrition ? (
           <View style={{ gap: 6 }}>
@@ -406,11 +418,15 @@ function ProductBody({
           <AppText tone="secondary">{t('notRetrieved')}</AppText>
         )}
       </Section>
+      </AnimatedEntrance>
 
+      <AnimatedEntrance delay={320}>
       <Section title={t('additives')}>
         <TagRow tags={product.additives} empty={t('notAvailable')} />
       </Section>
+      </AnimatedEntrance>
 
+      <AnimatedEntrance delay={380}>
       <Section title={t('packaging')}>
         <TagRow tags={product.packaging} empty={t('notAvailable')} />
         {product.countries.length > 0 ? (
@@ -419,6 +435,7 @@ function ProductBody({
           </AppText>
         ) : null}
       </Section>
+      </AnimatedEntrance>
     </View>
   );
 }
