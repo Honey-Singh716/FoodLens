@@ -16,11 +16,9 @@ export function ProfileScreen() {
   const setThemePreference = useAppStore((state) => state.setThemePreference);
   const replayOnboarding = useAppStore((state) => state.replayOnboarding);
   const clearPersonalData = useAppStore((state) => state.clearPersonalData);
-  const counts = useAppStore((state) => ({
-    history: state.history.length,
-    saved: state.saved.length,
-    pantry: state.pantry.length,
-  }));
+  const historyCount = useAppStore((state) => state.history.length);
+  const savedCount = useAppStore((state) => state.saved.length);
+  const pantryCount = useAppStore((state) => state.pantry.length);
 
   const exportData = async () => {
     const snapshot = useAppStore.getState();
@@ -94,13 +92,13 @@ export function ProfileScreen() {
       />
 
       <Card onPress={() => router.push('/history')}>
-        <MenuRow icon="time-outline" title={t('history')} meta={String(counts.history)} />
+        <MenuRow icon="time-outline" title={t('history')} meta={String(historyCount)} />
       </Card>
       <Card onPress={() => router.push('/saved')}>
-        <MenuRow icon="bookmark-outline" title={t('savedProducts')} meta={String(counts.saved)} />
+        <MenuRow icon="bookmark-outline" title={t('savedProducts')} meta={String(savedCount)} />
       </Card>
       <Card onPress={() => router.push('/pantry')}>
-        <MenuRow icon="cube-outline" title={t('pantry')} meta={String(counts.pantry)} />
+        <MenuRow icon="cube-outline" title={t('pantry')} meta={String(pantryCount)} />
       </Card>
 
       <InfoRow icon="camera-outline" title={t('cameraPermission')} body={t('cameraPermissionBody')} />
