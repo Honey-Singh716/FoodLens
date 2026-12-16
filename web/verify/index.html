@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="robots" content="noindex" />
+<title>Verify your email — FoodLens</title>
+<style>
+  :root {
+    --bg: #F7F8F2;
+    --deep: #142D22;
+    --card: #FFFFFF;
+    --primary: #214E36;
+    --accent: #C8E8A5;
+    --text: #182820;
+    --muted: #5C6A63;
+    --border: #E1E7DD;
+    --danger: #8A4B32;
+    --ok: #214E36;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    box-shadow: 0 12px 40px rgba(20, 45, 34, 0.08);
+    max-width: 420px;
+    width: 100%;
+    padding: 40px 28px;
+    text-align: center;
+  }
+  .logo {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 20px;
+    border-radius: 20px;
+    background: var(--deep);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .logo svg { width: 36px; height: 36px; }
+  h1 { font-size: 22px; font-weight: 700; margin-bottom: 10px; }
+  p { font-size: 15px; line-height: 1.55; color: var(--muted); margin-bottom: 16px; }
+  .status-icon {
+    width: 56px; height: 56px; border-radius: 50%;
+    margin: 0 auto 18px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .status-icon.ok { background: var(--accent); }
+  .status-icon.err { background: #F3E2DA; }
+  .status-icon.load { background: var(--accent); }
+  .spinner {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 3px solid var(--primary); border-top-color: transparent;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .btn {
+    display: inline-block; width: 100%;
+    padding: 14px 20px; border-radius: 14px;
+    font-size: 15px; font-weight: 600; text-decoration: none;
+    border: none; cursor: pointer;
+  }
+  .btn-primary { background: var(--primary); color: #F7F8F2; }
+  .btn-secondary { background: transparent; color: var(--primary); border: 1.5px solid var(--primary); margin-top: 10px; }
+  .btn[disabled] { opacity: 0.55; cursor: default; }
+  .divider { margin: 22px 0 6px; font-size: 12px; color: var(--muted); }
+  .resend-box { margin-top: 18px; }
+  .resend-box input {
+    width: 100%; padding: 13px 16px; border-radius: 12px;
+    border: 1.5px solid var(--border); font-size: 15px;
+    background: var(--bg); color: var(--text);
+    outline: none;
+  }
+  .resend-box input:focus { border-color: var(--primary); }
+  .resend-box .btn { margin-top: 10px; }
+  .hint { font-size: 12.5px; color: var(--muted); margin-top: 14px; }
+  .hidden { display: none !important; }
+  .fine { font-size: 11.5px; color: var(--muted); margin-top: 26px; }
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none">
+        <path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"
+              stroke="#C8E8A5" stroke-width="2" stroke-linecap="round"/>
+        <path d="M7 12h10" stroke="#C8E8A5" stroke-width="2" stroke-linecap="round"/>
+        <path d="M9.5 9.5 12 12l2.5-2.5" stroke="#C8E8A5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+
+    <!-- Status view -->
+    <div id="status-view">
+      <div class="status-icon load" id="status-icon"><div class="spinner"></div></div>
+      <h1 id="status-title">Verifying your email…</h1>
+      <p id="status-body">Please wait a moment.</p>
+    </div>
+
+    <!-- Result actions (shown after verification attempt) -->
+    <div id="result-actions" class="hidden">
+      <a class="btn btn-primary" id="open-app" href="foodlens://">Open FoodLens</a>
+      <p class="hint">The button opens the app if it is installed on this device. Otherwise, return to the FoodLens app on your phone and sign in.</p>
+    </div>
+
+    <!-- Resend confirmation -->
+    <div id="resend-box" class="resend-box hidden">
+      <div class="divider">Didn't get the email, or need a new link?</div>
+      <input id="resend-email" type="email" placeholder="you@example.com" autocomplete="email" />
+      <button class="btn btn-secondary" id="resend-btn">Resend confirmation email</button>
+      <p class="hint" id="resend-status"></p>
+    </div>
+
+    <p class="fine">FoodLens · Scan smarter, eat better</p>
+  </main>
+
+<script>
+  /* ============================================================
+     FoodLens email verification callback
+     ------------------------------------------------------------
+     1) Paste your Supabase project URL and anon (public) key below.
+        The anon key is safe to expose — it is designed for clients.
+     2) Deploy this file (e.g. at https://your-domain.com/verify)
+     3) In Supabase → Authentication → URL Configuration:
+          Site URL:      https://your-domain.com/verify
+          Redirect URLs: https://your-domain.com/verify
+                        foodlens://**
+     4) For cross-device verification, update the "Confirm signup"
+        email template to use the TokenHash link (see web/README.md).
+     ============================================================ */
+  const SUPABASE_URL = 'https://hpulnvqfsevrkylkrtjp.supabase.co';
+  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhwdWxudnFmc2V2cmt5bGtydGpwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc0NDY1NTQsImV4cCI6MjExMzAyMjU1NH0.M2t3wZJWeamc2RIO4QH8_QKCa2LfmcCMmZPercEM3uA';
+  const APP_DEEP_LINK = 'foodlens://';
+
+  const $ = (id) => document.getElementById(id);
+  const statusIcon = $('status-icon');
+  const statusTitle = $('status-title');
+  const statusBody = $('status-body');
+  const resultActions = $('result-actions');
+  const resendBox = $('resend-box');
+  const resendEmail = $('resend-email');
+  const resendBtn = $('resend-btn');
+  const resendStatus = $('resend-status');
+  const openApp = $('open-app');
+
+  /* Immediately scrub credentials/tokens from the address bar so they
+     are never leaked via Referer headers, browser history sync or logs. */
+  function scrubUrl() {
+    try {
+      history.replaceState(null, '', location.pathname);
+    } catch (_) { /* older browsers: ignore */ }
+  }
+
+  function showResult(kind, title, body, showResend) {
+    statusIcon.className = 'status-icon ' + (kind === 'ok' ? 'ok' : 'err');
+    statusIcon.innerHTML = kind === 'ok'
+      ? '<svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M5 13l4 4L19 7" stroke="#214E36" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      : '<svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="#8A4B32" stroke-width="3" stroke-linecap="round"/></svg>';
+    statusTitle.textContent = title;
+    statusBody.textContent = body;
+    if (kind === 'ok') resultActions.classList.remove('hidden');
+    if (showResend) resendBox.classList.remove('hidden');
+  }
+
+  function showLoading() {
+    statusIcon.className = 'status-icon load';
+    statusIcon.innerHTML = '<div class="spinner"></div>';
+    statusTitle.textContent = 'Verifying your email…';
+    statusBody.textContent = 'Please wait a moment.';
+  }
+
+  /* ---------- Supabase API helpers ---------- */
+
+  async function verifyTokenHash(tokenHash, type) {
+    const res = await fetch(SUPABASE_URL + '/auth/v1/verify', {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ token_hash: tokenHash, type: type }),
+    });
+    if (res.ok) return { ok: true };
+    let detail = '';
+    try {
+      const data = await res.json();
+      detail = (data.error_code || '') + ' ' + (data.msg || data.error_description || data.message || '');
+    } catch (_) {}
+    return { ok: false, status: res.status, detail: detail.toLowerCase() };
+  }
+
+  async function checkAccessToken(accessToken) {
+    const res = await fetch(SUPABASE_URL + '/auth/v1/user', {
+      headers: {
+        'apikey': SUPABASE_ANON_KEY,
+        'Authorization': 'Bearer ' + accessToken,
+      },
+    });
+    return res.ok;
+  }
+
+  /* ---------- Result classification ---------- */
+
+  function classifyFailure(detail, status) {
+    if (detail.includes('otp_expired') || detail.includes('expired')) {
+      return {
+        title: 'This link has expired',
+        body: 'Email links are only valid for a short time. Request a new confirmation email below and try again.',
+      };
+    }
+    if (detail.includes('already') || detail.includes('confirmed')) {
+      return {
+        title: 'Email already verified',
+        body: 'This email address was already confirmed. You can return to the FoodLens app and sign in.',
+      };
+    }
+    if (detail.includes('invalid') || detail.includes('token') || status === 403 || status === 401) {
+      return {
+        title: 'This link is invalid',
+        body: 'The verification link is invalid or was already used. Request a new confirmation email below.',
+      };
+    }
+    return {
+      title: 'Verification failed',
+      body: 'Something went wrong while verifying your email. Check your connection and request a new link below.',
+    };
+  }
+
+  /* ---------- Main flow ---------- */
+
+  async function handleVerification() {
+    if (SUPABASE_URL.includes('YOUR-PROJECT-REF') || SUPABASE_ANON_KEY.includes('YOUR-ANON')) {
+      showResult('err', 'Page not configured',
+        'The Supabase project URL and anon key have not been set in this page yet. See the deployment instructions.',
+        true);
+      return;
+    }
+
+    scrubUrl();
+
+    const params = new URLSearchParams(location.search);
+    const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+
+    // 1) Supabase error redirect (expired/denied links land here too)
+    const errCode = params.get('error_code') || params.get('error');
+    const errDesc = params.get('error_description') || params.get('message') || '';
+    if (errCode) {
+      const combined = (errCode + ' ' + errDesc).toLowerCase();
+      if (combined.includes('expired')) {
+        showResult('err', 'This link has expired',
+          'Email links are only valid for a short time. Request a new confirmation email below and try again.', true);
+      } else {
+        showResult('err', 'This link is invalid',
+          'The verification link is invalid or was already used. Request a new confirmation email below.', true);
+      }
+      return;
+    }
+
+    // 2) PKCE authorization code — needs the verifier stored on the
+    //    device that signed up, so it cannot be verified on another
+    //    device. Explain and offer resend.
+    const code = params.get('code');
+    if (code) {
+      showResult('err', 'Cannot verify on this device',
+        'This link uses device-bound verification. Open the email on the phone where you signed up, or request a new confirmation email below — newer links verify on any device.',
+        true);
+      return;
+    }
+
+    // 3) Implicit-flow tokens in the URL fragment (#access_token=...)
+    const fragToken = hash.get('access_token');
+    if (fragToken) {
+      try {
+        const valid = await checkAccessToken(fragToken);
+        if (valid) {
+          showResult('ok',
+            'Your email has been successfully verified. You can now return to the FoodLens mobile application and sign in.',
+            '', false);
+        } else {
+          showResult('err', 'This link is invalid',
+            'The verification link is invalid or was already used. Request a new confirmation email below.', true);
+        }
+      } catch (_) {
+        showResult('err', 'Network error',
+          'Could not reach the verification server. Check your connection and try the link again, or request a new email below.', true);
+      }
+      return;
+    }
+
+    // 4) Token-hash flow (?token_hash=...&type=...) — the recommended
+    //    cross-device method via the Supabase email template.
+    const tokenHash = params.get('token_hash') || params.get('token');
+    const type = params.get('type') || 'signup';
+    if (tokenHash) {
+      try {
+        const result = await verifyTokenHash(tokenHash, type);
+        if (result.ok) {
+          showResult('ok',
+            'Your email has been successfully verified. You can now return to the FoodLens mobile application and sign in.',
+            '', false);
+        } else {
+          const f = classifyFailure(result.detail || '', result.status);
+          showResult('err', f.title, f.body, true);
+        }
+      } catch (_) {
+        showResult('err', 'Network error',
+          'Could not reach the verification server. Check your connection and try the link again, or request a new email below.', true);
+      }
+      return;
+    }
+
+    // 5) Nothing usable in the URL
+    showResult('err', 'No verification link found',
+      'This page is meant to be opened from the link in your FoodLens confirmation email. If the link expired, request a new one below.',
+      true);
+  }
+
+  /* ---------- Resend confirmation ---------- */
+
+  const RESEND_COOLDOWN = 60;
+  let cooldownUntil = 0;
+  let cooldownTimer = null;
+
+  function setResendCooldown(seconds) {
+    cooldownUntil = Date.now() + seconds * 1000;
+    resendBtn.disabled = true;
+    const tick = () => {
+      const left = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
+      if (left <= 0) {
+        resendBtn.disabled = false;
+        resendBtn.textContent = 'Resend confirmation email';
+        clearInterval(cooldownTimer);
+        cooldownTimer = null;
+        return;
+      }
+      resendBtn.textContent = 'Resend in ' + left + 's';
+    };
+    tick();
+    cooldownTimer = setInterval(tick, 1000);
+  }
+
+  async function resendConfirmation() {
+    const email = resendEmail.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      resendStatus.textContent = 'Enter a valid email address first.';
+      return;
+    }
+    if (Date.now() < cooldownUntil) return;
+
+    resendBtn.disabled = true;
+    resendStatus.textContent = 'Sending…';
+    try {
+      const res = await fetch(SUPABASE_URL + '/auth/v1/resend', {
+        method: 'POST',
+        headers: {
+          'apikey': SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ type: 'signup', email: email }),
+      });
+      if (res.ok) {
+        resendStatus.textContent = 'Confirmation email sent. Check your inbox (and spam folder).';
+        setResendCooldown(RESEND_COOLDOWN);
+      } else if (res.status === 429) {
+        resendStatus.textContent = 'Too many requests. Please wait a few minutes before trying again.';
+        setResendCooldown(60);
+      } else {
+        let msg = 'Could not send the email right now. Try again later.';
+        try {
+          const data = await res.json();
+          if (data.msg || data.message) msg = data.msg || data.message;
+        } catch (_) {}
+        resendStatus.textContent = msg;
+        resendBtn.disabled = false;
+      }
+    } catch (_) {
+      resendStatus.textContent = 'Network error — check your connection and try again.';
+      resendBtn.disabled = false;
+    }
+  }
+
+  resendBtn.addEventListener('click', resendConfirmation);
+  resendEmail.addEventListener('keydown', (e) => { if (e.key === 'Enter') resendConfirmation(); });
+  openApp.addEventListener('click', (e) => {
+    // Never force navigation: if the app is not installed the browser
+    // simply stays on this page and the hint text explains what to do.
+    setTimeout(() => { /* noop — href already attempted */ }, 0);
+  });
+
+  handleVerification();
+</script>
+</body>
+</html>
