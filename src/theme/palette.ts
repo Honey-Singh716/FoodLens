@@ -1,0 +1,38 @@
+export const palette = {
+  light: {
+    background: '#F7F8F2',
+    backgroundDeep: '#142D22',
+    card: '#FFFFFF',
+    sage: '#E2EBDD',
+    primary: '#214E36',
+    primaryText: '#F7F8F2',
+    accent: '#C8E8A5',
+    accentText: '#142D22',
+    text: '#182820',
+    textSecondary: '#5C6A63',
+    textMuted: '#748078',
+    border: '#E1E7DD',
+    shadow: '#142D22',
+    scanner: '#0E1A14',
+    scannerFrame: '#C8E8A5',
+  },
+  dark: {
+    background: '#101C16',
+    backgroundDeep: '#0B1611',
+    card: '#1A2B22',
+    sage: '#24382C',
+    primary: '#C8E8A5',
+    primaryText: '#142D22',
+    accent: '#C8E8A5',
+    accentText: '#142D22',
+    text: '#F4F7F2',
+    textSecondary: '#C5D1C8',
+    textMuted: '#A9B7AE',
+    border: '#2E4638',
+    shadow: '#000000',
+    scanner: '#070E0B',
+    scannerFrame: '#C8E8A5',
+  },
+} as const;
+
+export type Palette = { [Key in keyof typeof palette.light]: string };

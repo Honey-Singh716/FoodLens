@@ -1,56 +1,49 @@
-# Welcome to your Expo app 👋
+# FoodLens
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+**Know what's inside.** A native Android food-product scanner: point the camera at a barcode, see real product data from Open Food Facts, compare products, and keep a personal pantry.
 
-## Get started
+## Stack
 
-1. Install dependencies
+- Expo SDK 58 · React Native 0.88 · TypeScript · Expo Router
+- `expo-camera` (live barcode scanning), `expo-sqlite` (product cache), `expo-image-picker` (barcode photo), `expo-speech` (read-aloud), `expo-haptics`, Reanimated, Zustand, AsyncStorage
+- Product data: Open Food Facts API v2 (product lookup + search), normalized and cached locally
 
-   ```bash
-   npm install
-   ```
+## Project layout
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+src/
+  app/                  Expo Router routes (tabs + stack screens)
+  components/           UI kit, brand, navigation
+  features/             home, explore, scanner, products, comparison, profile, history, saved, pantry, ingredients
+  services/products/    Open Food Facts provider, search, SQLite cache, repository
+  store/                Zustand app store (guest data, persisted to AsyncStorage)
+  theme/  i18n/  types/  utils/  data/
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Commands
 
-### Other setup steps
+Run everything from this directory (`foodscaner/`):
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+```bash
+npm install
+npx expo start --go --tunnel ngrok   # Expo Go on a physical Android phone
+npx tsc --noEmit                     # typecheck
+npx expo lint                        # lint
+```
 
-## Learn more
+If LAN fails, the `--tunnel ngrok` flag exposes Metro through a tunnel (requires `@expo/ngrok`, installed on demand).
 
-To learn more about developing your project with Expo, look at the following resources:
+## Physical Android testing
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+1. Phone and laptop on the same network (or use tunnel mode).
+2. `npx expo start --go --tunnel ngrok`
+3. Scan the QR code with Expo Go, or open the `exp://` link.
+4. Scan tab → allow camera permission → point at any EAN/UPC barcode.
 
-## Join the community
+Manual entry works without a camera. Product details, compare, pantry, history and saved lists all persist on-device for guests.
 
-Join our community of developers creating universal apps.
+## Notes
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+- Product data and images come from Open Food Facts (ODbL). Attribution is shown on product pages.
+- Ingredient explanations are pending a verified dictionary; FoodLens does not invent them.
+- Backend catalog (Supabase/Postgres), packaging OCR, auth sync and receipts are planned for later phases.
